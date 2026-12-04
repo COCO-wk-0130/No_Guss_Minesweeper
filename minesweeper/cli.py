@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from random import Random
 
 from .board import BoardConfig, Position
+from .difficulty import Difficulty
 from .game import CellState, Game, GameState
 from .generator import GenerationOptions, GenerationStatus, generate
 
@@ -45,12 +46,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--mines", type=int, default=10)
     parser.add_argument("--seed", type=int)
     parser.add_argument("--random", action="store_true", help="play with traditional random placement")
+    parser.add_argument("--difficulty", choices=[level.value for level in Difficulty], default=Difficulty.ANY.value,
+                        help="logical difficulty for verified generation")
     parser.add_argument("--max-attempts", type=int, default=100, help="verified generation attempt limit")
     parser.add_argument("--generation-seconds", type=float, default=5.0, help="verified generation time limit")
     options = parser.parse_args(argv)
+    difficulty = Difficulty(options.difficulty)
+    if options.random and difficulty is not Difficulty.ANY:
+        parser.error("--random requires --difficulty any.")
     try:
         config = BoardConfig(options.rows, options.columns, options.mines)
-        generation = GenerationOptions(max_attempts=options.max_attempts, max_seconds=options.generation_seconds)
+        generation = GenerationOptions(max_attempts=options.max_attempts, max_seconds=options.generation_seconds,
+                                       difficulty=difficulty)
     except ValueError as error:
         parser.error(str(error))
 
@@ -93,7 +100,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             flags = (cell for cell in config.positions() if game.cell_at(cell).state is CellState.FLAGGED)
             result = generate(config, position, request_seed, options=generation, initial_flags=flags)
             if result.accepted is None:
-                print(f"No verified board was generated. {failures[result.status]} Use reveal to retry.")
+                label = "verified" if difficulty is Difficulty.ANY else f"verified {difficulty.value}"
+                print(f"No {label} board was generated. {failures[result.status]} Use reveal to retry.")
                 request_seed = retries.getrandbits(64)
                 continue
             game = result.accepted.game

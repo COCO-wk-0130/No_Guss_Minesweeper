@@ -18,6 +18,23 @@ python -m minesweeper --rows 9 --columns 12 --mines 20 --seed 17
 
 Use `--random` for traditional placement, where the first reveal is safe and later moves may require guessing. Verified generation defaults to 100 attempts and a five-second deadline. Adjust these with `--max-attempts` and `--generation-seconds`. If generation fails, enter another `reveal` command at the same or a different position to retry.
 
+### Choose a logical difficulty
+
+Verified generation defaults to `--difficulty any`. Request an exact category with `--difficulty easy`, `normal`, `hard`, or `expert`. You can combine it with custom dimensions and mine counts.
+
+```sh
+python -m minesweeper --difficulty normal --rows 16 --columns 16 --mines 40 --seed 17
+```
+
+| Logical difficulty | Minimum sufficient solver capability |
+| --- | --- |
+| EASY | BASIC |
+| NORMAL | SUBSET |
+| HARD | CSP |
+| EXPERT | GLOBAL |
+
+Small (9 × 9, 10 mines), medium (16 × 16, 40 mines), and large (16 × 30, 99 mines) are physical configurations. A board's logical category depends on what the solver needs from the chosen first reveal and initial flags. These categories describe the solver policy and have yet to be validated against human play. Rare combinations can exhaust the request budget. A retry keeps the requested level and mine count. Exact difficulty selection is available in verified mode, and `--random` requires `any`.
+
 Rows and columns start at **1**.
 
 | Command | Action |
@@ -47,6 +64,8 @@ if result.accepted is not None:
 
 `GenerationOptions` sets request attempts and time, plus separate `solver_limits` and `verification_limits`. Use `max_seconds=None` for reproducible work-only runs. `GenerationOptions(detailed_diagnostics=True)` summarizes proven ambiguities after candidate selection. Optional `initial_flags` are included in both the verified start and the player's game. [Phase 4 report](reports/PHASE_04_REPORT.md) · [Guess-situation milestone](reports/GUESS_SITUATION_DETECTION_REPORT.md)
 
+For exact selection in Python, pass `GenerationOptions(difficulty=Difficulty.NORMAL)` to `generate`, using `Difficulty` from `minesweeper.difficulty`. The same module provides `evaluate_difficulty(layout, first_click)` for an existing `Board`. A successful stronger solve supplies an upper bound when a weaker run reaches a limit. [Phase 5 report](reports/PHASE_05_REPORT.md)
+
 ## Run the tests
 
 Create a virtual environment and install the development requirements from the project root.
@@ -74,6 +93,7 @@ python3 -m venv .venv
 - [`minesweeper/cli.py`](minesweeper/cli.py) runs the terminal interface through the public game API.
 - [`minesweeper/generator.py`](minesweeper/generator.py) selects and verifies playable layouts.
 - [`minesweeper/proof_checker.py`](minesweeper/proof_checker.py) independently checks deduction evidence against visible clues.
+- [`minesweeper/difficulty.py`](minesweeper/difficulty.py) measures the minimum sufficient capability and trace metrics.
 - [`tests/`](tests/) contains engine and CLI tests.
 
 The [roadmap](ROADMAP.md) covers the logical solver, verified board generation, and desktop interface. The [Phase 1 report](reports/PHASE_01_REPORT.md) records implementation decisions and test results.

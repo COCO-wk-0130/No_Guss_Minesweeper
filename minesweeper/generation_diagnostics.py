@@ -6,7 +6,8 @@ from math import isfinite
 from time import perf_counter
 
 from .advanced_solver import SolverCapability
-from .board import Position
+from .board import BoardConfig, Position
+from .game import CellState, Game
 from .solver_limits import LimitKind
 from .solver_session import SolverResult, SolverStatus
 
@@ -20,6 +21,9 @@ class RejectionReason(Enum):
     INVALID_DEDUCTION = auto()
     TRACE_VERIFICATION_FAILED = auto()
     INTERNAL_ERROR = auto()
+    DIFFICULTY_BELOW = auto()
+    DIFFICULTY_ABOVE = auto()
+    DIFFICULTY_UNRESOLVED = auto()
 
 
 CORRECTNESS_FAILURES = frozenset({
@@ -64,6 +68,21 @@ class AmbiguityDetails:
     exact_fifty_fifty_pairs: tuple[tuple[Position, Position], ...] = ()
     unconstrained_cells: int = 0
     complete: bool = True
+
+
+def visible_progress(config: BoardConfig, game: Game | None, result: SolverResult | None) -> tuple[int, int]:
+    """Count revealed safe cells and hidden cells whose values remain unknown."""
+    if game is None:
+        return 0, config.rows * config.columns
+    confirmed = result.confirmed_mines if result is not None else frozenset()
+    revealed = unresolved = 0
+    for position in config.positions():
+        state = game.cell_at(position).state
+        if state is CellState.REVEALED:
+            revealed += 1
+        elif state in (CellState.HIDDEN, CellState.FLAGGED) and position not in confirmed:
+            unresolved += 1
+    return revealed, unresolved
 
 
 def classify_solver_result(result: SolverResult, capability: SolverCapability) -> RejectionReason | None:

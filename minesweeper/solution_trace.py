@@ -8,7 +8,7 @@ from .game import CellState, Game, GameState
 from .proof_checker import ProofChecker, ProofError
 from .solver import Deduction
 from .solver_limits import SolverLimits
-from .solver_session import view_from_game
+from .solver_session import SolverResult, view_from_game
 
 SolutionTrace = tuple[tuple[Deduction, ...], ...]
 
@@ -28,6 +28,12 @@ def invalid_claim_count(layout: Board, trace: SolutionTrace) -> int:
         except (TypeError, ValueError):
             invalid += 1
     return invalid
+
+
+def invalid_solver_output(layout: Board, game: Game, result: SolverResult) -> bool:
+    """Audit solver claims and actions at a trusted layout boundary."""
+    return bool(invalid_claim_count(layout, result.rounds) or result.confirmed_mines - layout.mines
+                or game.state is GameState.LOST)
 
 
 def verify_trace(

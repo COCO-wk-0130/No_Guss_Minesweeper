@@ -1,6 +1,6 @@
 """Deterministic work budgets and an optional deadline for solver runs."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum, auto
 from math import isfinite
 from time import perf_counter
@@ -24,6 +24,15 @@ class SolverLimits:
             type(seconds) not in (int, float) or not isfinite(seconds) or seconds < 0
         ):
             raise ValueError("max_seconds must be finite and nonnegative")
+
+    def within_deadline(self, deadline: float | None, now: float) -> "SolverLimits":
+        """Cap this local budget at the time left on an existing request."""
+        if deadline is None:
+            return self
+        remaining = max(0.0, deadline - now)
+        if self.max_seconds is not None:
+            remaining = min(remaining, self.max_seconds)
+        return replace(self, max_seconds=remaining)
 
 
 class LimitKind(Enum):

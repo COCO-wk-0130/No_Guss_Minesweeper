@@ -9,13 +9,14 @@ from time import perf_counter
 
 from .advanced_solver import SolverCapability
 from .board import Board, BoardConfig, Position
-from .game import CellState, Game, GameState
+from .difficulty import CapabilityOutcome, Difficulty, DifficultyStatus, evaluate_difficulty
+from .game import Game, GameState
 from .generation_diagnostics import (
     CORRECTNESS_FAILURES, AmbiguityDetails, DiagnosticLimits, RejectionReason,
-    classify_solver_result, describe_ambiguity,
+    classify_solver_result, describe_ambiguity, visible_progress,
 )
 from .global_constraints import GlobalProof
-from .solution_trace import SolutionTrace, TraceVerificationError, invalid_claim_count, verify_trace
+from .solution_trace import SolutionTrace, TraceVerificationError, invalid_solver_output, verify_trace
 from .solver_limits import LimitKind, LimitReached, SolverLimits
 from .solver_session import SolverResult, SolverStatus, solve
 
@@ -36,9 +37,13 @@ class GenerationOptions:
     detailed_diagnostics: bool = False
     diagnostic_limits: DiagnosticLimits = DiagnosticLimits()
     verification_limits: SolverLimits = SolverLimits()
+    difficulty: Difficulty = Difficulty.ANY
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "capability", SolverCapability(self.capability))
+        object.__setattr__(self, "difficulty", Difficulty(self.difficulty))
+        if self.difficulty is not Difficulty.ANY and self.capability is not SolverCapability.GLOBAL:
+            raise ValueError("A capability override can only be used with ANY difficulty.")
         if type(self.max_attempts) is not int or self.max_attempts < 1:
             raise ValueError("max_attempts must be a positive integer")
         seconds = self.max_seconds
@@ -66,6 +71,12 @@ class CandidateRecord:
     ambiguity: AmbiguityDetails | None = None
     diagnostic_seconds: float = 0.0
     diagnostic_error: str | None = None
+    requested_difficulty: Difficulty = Difficulty.ANY
+    evaluated_difficulty: Difficulty | None = None
+    upper_difficulty_bound: SolverCapability | None = None
+    difficulty_status: DifficultyStatus | None = None
+    difficulty_outcomes: tuple[CapabilityOutcome, ...] = ()
+    difficulty_evaluation_seconds: float = 0.0
 
     @property
     def proven_unavoidable_guess(self) -> bool:
@@ -85,6 +96,7 @@ class AcceptedBoard:
     candidate_seed: int
     trace: SolutionTrace
     initial_flags: frozenset[Position] = frozenset()
+    difficulty: Difficulty | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,32 +115,9 @@ class _Attempt:
     ambiguity_proof: GlobalProof | None
 
 
-def _bounded_limits(limits: SolverLimits, deadline: float | None) -> SolverLimits:
-    if deadline is None:
-        return limits
-    remaining = max(0.0, deadline - perf_counter())
-    if limits.max_seconds is not None:
-        remaining = min(remaining, limits.max_seconds)
-    return replace(limits, max_seconds=remaining)
-
-
 def _check_deadline(deadline: float | None) -> None:
     if deadline is not None and perf_counter() >= deadline:
         raise LimitReached("Generation deadline reached before acceptance.", LimitKind.TIMEOUT)
-
-
-def _visibility(config: BoardConfig, game: Game | None, result: SolverResult | None) -> tuple[int, int]:
-    if game is None:
-        return 0, config.rows * config.columns
-    confirmed = result.confirmed_mines if result is not None else frozenset()
-    revealed = unresolved = 0
-    for position in config.positions():
-        state = game.cell_at(position).state
-        if state is CellState.REVEALED:
-            revealed += 1
-        elif state in (CellState.HIDDEN, CellState.FLAGGED) and position not in confirmed:
-            unresolved += 1
-    return revealed, unresolved
 
 
 def _try_candidate(
@@ -142,40 +131,59 @@ def _try_candidate(
     initial_flags: frozenset[Position],
 ) -> _Attempt:
     game = result = accepted = None
+    evaluation = None
+    capability = options.capability
     reason = detail = None
     solver_seconds = verification_seconds = 0.0
     try:
         layout = Board.generate(config, first_click, Random(candidate_seed))
         _check_deadline(deadline)
-        game = Game.from_layout(layout, first_click, initial_flags=initial_flags)
-        _check_deadline(deadline)
-        started = perf_counter()
-        try:
-            result = solve(game, options.capability, limits=_bounded_limits(options.solver_limits, deadline))
-        finally:
-            solver_seconds = perf_counter() - started
+        if options.difficulty is Difficulty.ANY:
+            game = Game.from_layout(layout, first_click, initial_flags=initial_flags)
+            _check_deadline(deadline)
+            started = perf_counter()
+            try:
+                result = solve(game, capability, limits=options.solver_limits.within_deadline(deadline, started))
+            finally:
+                solver_seconds = perf_counter() - started
 
-        reason = classify_solver_result(result, options.capability)
-        detail = result.limit or result.contradiction
-        if (invalid_claim_count(layout, result.rounds) or result.confirmed_mines - layout.mines
-                or game.state is GameState.LOST):
-            reason = RejectionReason.INVALID_DEDUCTION
-            detail = "The solver's claims or actions disagree with the fixed layout."
+            reason = classify_solver_result(result, capability)
+            detail = result.limit or result.contradiction
+            if invalid_solver_output(layout, game, result):
+                reason = RejectionReason.INVALID_DEDUCTION
+                detail = "The solver's claims or actions disagree with the fixed layout."
+        else:
+            evaluation = evaluate_difficulty(
+                layout, first_click, initial_flags=initial_flags, limits=options.solver_limits,
+                deadline=deadline, verify_solution=False, collect_metrics=False, _clock=perf_counter,
+            )
+            result, reason, detail = evaluation.result, evaluation.rejection, evaluation.detail
+            solver_seconds = evaluation.solver_seconds
+            if evaluation.outcomes:
+                capability = evaluation.outcomes[-1].capability
+            if reason is None:
+                minimum, requested = evaluation.minimum_capability, options.difficulty.capability
+                if minimum is None or requested is None:
+                    raise RuntimeError("Difficulty evaluation produced no exact classification.")
+                if minimum != requested:
+                    reason = RejectionReason.DIFFICULTY_BELOW if minimum < requested else RejectionReason.DIFFICULTY_ABOVE
+                    detail = f"Candidate is {evaluation.difficulty.value}. Requested {options.difficulty.value}."
         if reason is None:
             _check_deadline(deadline)
-            if game.state is not GameState.WON:
+            if result is None or (game is not None and game.state is not GameState.WON):
                 raise TraceVerificationError("The solver reported a win before revealing all safe cells.")
             started = perf_counter()
             try:
-                verify_trace(layout, first_click, result.rounds, options.capability,
-                             limits=_bounded_limits(options.verification_limits, deadline),
+                verify_trace(layout, first_click, result.rounds, capability,
+                             limits=options.verification_limits.within_deadline(deadline, started),
                              initial_flags=initial_flags)
             finally:
                 verification_seconds = perf_counter() - started
             _check_deadline(deadline)
             player_game = Game.from_layout(layout, first_click, initial_flags=initial_flags)
             _check_deadline(deadline)
-            accepted = AcceptedBoard(player_game, candidate_seed, result.rounds, initial_flags)
+            accepted = AcceptedBoard(player_game, candidate_seed, result.rounds, initial_flags,
+                                     evaluation.difficulty if evaluation is not None else None)
 
     except TraceVerificationError as error:
         reason, detail = RejectionReason.TRACE_VERIFICATION_FAILED, str(error)
@@ -188,7 +196,8 @@ def _try_candidate(
         reason, detail = RejectionReason.INTERNAL_ERROR, f"{type(error).__name__}: {error}"
 
     try:
-        revealed, unresolved = _visibility(config, game, result)
+        revealed, unresolved = (visible_progress(config, game, result) if evaluation is None
+                                else (evaluation.revealed_safe_cells, evaluation.unresolved_cells))
     except Exception as error:
         reason, detail = RejectionReason.INTERNAL_ERROR, f"{type(error).__name__}: {error}"
         accepted = None
@@ -199,9 +208,15 @@ def _try_candidate(
         accepted = None
 
     record = CandidateRecord(
-        config, master_seed, candidate_seed, first_click, attempt, options.capability,
+        config, master_seed, candidate_seed, first_click, attempt, capability,
         result.status if result is not None else None, reason, detail,
         revealed, unresolved, solver_seconds, verification_seconds,
+        requested_difficulty=options.difficulty,
+        evaluated_difficulty=evaluation.difficulty if evaluation is not None else None,
+        upper_difficulty_bound=evaluation.upper_bound if evaluation is not None else None,
+        difficulty_status=evaluation.status if evaluation is not None else None,
+        difficulty_outcomes=evaluation.outcomes if evaluation is not None else (),
+        difficulty_evaluation_seconds=evaluation.classification_seconds if evaluation is not None else 0.0,
     )
     proof = (result.ambiguity_proof if reason is RejectionReason.PROVEN_UNAVOIDABLE_GUESS
              and result is not None else None)

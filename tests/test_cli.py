@@ -99,3 +99,26 @@ def test_cli_has_no_layout_before_a_successful_unflagged_reveal():
     assert result.returncode == 0 and result.stderr == ""
     assert "\n1 F\n" in result.stdout
     assert "generation time limit" not in result.stdout
+
+
+def test_cli_can_request_an_easy_custom_board():
+    result = run_cli("--difficulty", "easy", "--rows", "1", "--columns", "1", "--mines", "0",
+                     commands="reveal 1 1\n")
+    assert result.returncode == 0 and result.stderr == "" and "You won!" in result.stdout
+
+
+@pytest.mark.parametrize("level", ["normal", "hard", "expert"])
+def test_cli_reports_requested_level_when_no_matching_board_is_found(level):
+    result = run_cli("--difficulty", level, "--rows", "1", "--columns", "1", "--mines", "0", "--max-attempts", "1",
+                     commands="reveal 1 1\nquit\n")
+    assert result.returncode == 0 and result.stderr == ""
+    assert f"No verified {level} board was generated." in result.stdout
+    assert "You won!" not in result.stdout
+
+
+def test_cli_rejects_traditional_random_play_with_an_exact_logical_difficulty():
+    incompatible = run_cli("--random", "--difficulty", "easy")
+    assert incompatible.returncode == 2 and "--random requires --difficulty any" in incompatible.stderr
+    explicit_any = run_cli("--random", "--difficulty", "any", "--rows", "1", "--columns", "1", "--mines", "0",
+                           commands="reveal 1 1\n")
+    assert explicit_any.returncode == 0 and "You won!" in explicit_any.stdout

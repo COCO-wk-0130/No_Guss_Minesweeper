@@ -44,14 +44,14 @@ Bound generation with configurable attempt and execution-time limits. Report fai
 ## Phase 5 — Difficulty Evaluation
 
 - Measure dimensions, mine density, techniques required, deduction count and depth, maximum component size, constraint-solving complexity, and use of global mine-count deductions.
-- Use reproducible solver configurations to test whether simpler techniques suffice before assigning difficulty. Establish thresholds using benchmark data and treat them as experimental until validated.
+- Evaluate the minimum sufficient solver capability from the specified starting state and keep board size and mine density separate. Require exact classification and independent proof verification for difficulty-specific generation. Benchmark logical metrics before considering any numerical score.
 
 | Initial category | Required reasoning |
 | --- | --- |
-| Beginner | Basic deductions |
-| Intermediate | Subset deductions |
-| Advanced | Constraint satisfaction |
-| Expert | Complex constraint satisfaction and global reasoning |
+| EASY | BASIC |
+| NORMAL | SUBSET |
+| HARD | CSP |
+| EXPERT | GLOBAL |
 
 ## Phase 6 — Desktop Interface
 

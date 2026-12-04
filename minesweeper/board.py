@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from enum import Enum
 from random import Random
 
 Position = tuple[int, int]
@@ -94,3 +95,15 @@ class Board:
         self.config.validate_position(position)
         row, column = position
         return self._adjacent_counts[row][column]
+
+
+class BoardPreset(Enum):
+    """Standard physical configurations. Custom boards use BoardConfig directly."""
+
+    SMALL = BoardConfig(9, 9, 10)
+    MEDIUM = BoardConfig(16, 16, 40)
+    LARGE = BoardConfig(16, 30, 99)
+
+    @property
+    def config(self) -> BoardConfig:
+        return self.value
