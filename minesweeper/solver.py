@@ -7,6 +7,9 @@ from itertools import chain
 from types import MappingProxyType
 
 from .board import BoardConfig, Position
+from .constraint_search import ComponentProof
+from .constraints import Constraint, clue_neighbors
+from .global_constraints import GlobalProof
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,21 +49,25 @@ class SolverView:
 class DeductionTechnique(Enum):
     GUARANTEED_MINES = auto()
     GUARANTEED_SAFE = auto()
+    SUBSET = auto()
+    CSP = auto()
+    GLOBAL = auto()
 
 
 @dataclass(frozen=True, slots=True)
 class Deduction:
-    """The facts and conclusion of one single-clue proof."""
+    """The structured evidence and conclusion of one proof."""
 
     technique: DeductionTechnique
-    source: Position
-    clue: int
+    source: Position | None
+    clue: int | None
     confirmed_mines: tuple[Position, ...]
     unresolved: tuple[Position, ...]
-    remaining_mines: int
+    remaining_mines: int | None
     safe_cells: tuple[Position, ...]
     mine_cells: tuple[Position, ...]
     explanation: str
+    evidence: Constraint | ComponentProof | GlobalProof | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,13 +124,9 @@ def deduce(view: SolverView) -> DeductionResult:
     available_mines = view.config.mine_count - len(view.confirmed_mines)
     available_safe = len(view.hidden) - view.config.mine_count
     for source, clue in sorted(view.revealed.items()):
-        neighbors = tuple(view.config.neighbors(source))
+        neighbors, confirmed, unresolved = clue_neighbors(view, source)
         if not 0 <= clue <= len(neighbors):
             return DeductionResult(contradiction=f"Invalid clue {clue} at {source}.")
-        confirmed = tuple(cell for cell in neighbors if cell in view.confirmed_mines)
-        unresolved = tuple(
-            cell for cell in neighbors if cell in view.hidden and cell not in view.confirmed_mines
-        )
         remaining = clue - len(confirmed)
         if not 0 <= remaining <= len(unresolved):
             return DeductionResult(
@@ -162,13 +165,18 @@ def deduce(view: SolverView) -> DeductionResult:
             )
         )
 
-    result = DeductionResult(tuple(deductions))
+    return _check_deductions(view, tuple(deductions))
+
+
+def _check_deductions(view: SolverView, deductions: tuple[Deduction, ...]) -> DeductionResult:
+    result = DeductionResult(deductions)
     safe_cells, mine_cells = result.safe_cells, result.mine_cells
     conflict = min(safe_cells & mine_cells, default=None)
     if conflict is not None:
         return DeductionResult(
             contradiction=f"Cell {conflict} is deduced to be both safe and mined."
         )
-    if len(safe_cells) > available_safe or len(mine_cells) > available_mines:
+    if (len(safe_cells) > len(view.hidden) - view.config.mine_count
+            or len(mine_cells) > view.config.mine_count - len(view.confirmed_mines)):
         return DeductionResult(contradiction="Deductions conflict with the total mine count.")
     return result

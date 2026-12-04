@@ -1,12 +1,15 @@
-"""Apply basic solver proofs through the game's public operations."""
+"""Apply solver proofs through the game's public operations."""
 
 from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import Enum, auto
 
+from .advanced_solver import SolverCapability, _analyze_round
 from .board import Position
+from .constraint_search import ComponentResult
 from .game import CellState, Game, GameState
 from .solver import Deduction, SolverView, deduce
+from .solver_limits import SolverLimits, WorkBudget
 
 
 class SolverStatus(Enum):
@@ -14,6 +17,8 @@ class SolverStatus(Enum):
     STALLED = auto()
     INCONSISTENT = auto()
     NOT_STARTED = auto()
+    LIMIT_REACHED = auto()
+    AMBIGUOUS = auto()
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,6 +27,8 @@ class SolverResult:
     rounds: tuple[tuple[Deduction, ...], ...] = ()
     confirmed_mines: frozenset[Position] = frozenset()
     contradiction: str | None = None
+    component_results: tuple[ComponentResult, ...] = ()
+    limit: str | None = None
 
     @property
     def deductions(self) -> tuple[Deduction, ...]:
@@ -50,23 +57,41 @@ def view_from_game(game: Game, confirmed_mines: Iterable[Position] = ()) -> Solv
     )
 
 
-def solve(game: Game) -> SolverResult:
-    """Continue from the player's first reveal until basic inference stops."""
+def solve(
+    game: Game,
+    capability: SolverCapability = SolverCapability.BASIC,
+    *,
+    limits: SolverLimits = SolverLimits(),
+) -> SolverResult:
+    """Continue from the first reveal, restarting at basic after each successful round."""
+    capability = SolverCapability(capability)
+    budget = WorkBudget(limits)
     rounds: list[tuple[Deduction, ...]] = []
     confirmed: set[Position] = set()
+    components: list[ComponentResult] = []
+
+    def finish(status: SolverStatus, *, contradiction: str | None = None,
+               limit: str | None = None) -> SolverResult:
+        return SolverResult(status, tuple(rounds), frozenset(confirmed), contradiction,
+                            tuple(components), limit)
+
     while game.state is not GameState.LOST:
         view = view_from_game(game, confirmed)
-        result = deduce(view)
+        if not view.revealed or game.state is GameState.WON:
+            result = deduce(view)
+            if result.contradiction is not None:
+                return finish(SolverStatus.INCONSISTENT, contradiction=result.contradiction)
+            return finish(SolverStatus.SOLVED if view.revealed else SolverStatus.NOT_STARTED)
+
+        analysis = _analyze_round(view, capability, budget)
+        components.extend(analysis.components)
+        result = analysis.result
         if result.contradiction is not None:
-            return SolverResult(
-                SolverStatus.INCONSISTENT, tuple(rounds), frozenset(confirmed), result.contradiction
-            )
-        if not view.revealed:
-            return SolverResult(SolverStatus.NOT_STARTED)
-        if game.state is GameState.WON:
-            return SolverResult(SolverStatus.SOLVED, tuple(rounds), frozenset(confirmed))
+            return finish(SolverStatus.INCONSISTENT, contradiction=result.contradiction)
+        if analysis.limit is not None:
+            return finish(SolverStatus.LIMIT_REACHED, limit=analysis.limit)
         if not result.deductions:
-            return SolverResult(SolverStatus.STALLED, tuple(rounds), frozenset(confirmed))
+            return finish(SolverStatus.AMBIGUOUS if analysis.ambiguous else SolverStatus.STALLED)
 
         rounds.append(result.deductions)
         confirmed.update(result.mine_cells)
@@ -78,12 +103,10 @@ def solve(game: Game) -> SolverResult:
                 game.unflag(cell)
             newly_revealed = game.reveal(cell)
             if not newly_revealed or game.state is GameState.LOST:
-                return SolverResult(
+                return finish(
                     SolverStatus.INCONSISTENT,
-                    tuple(rounds),
-                    frozenset(confirmed),
-                    f"The engine could not safely reveal the proven cell {cell}.",
+                    contradiction=f"The engine could not safely reveal the proven cell {cell}.",
                 )
             revealed_this_round.update(newly_revealed)
 
-    return SolverResult(SolverStatus.INCONSISTENT, contradiction="The game contains an exploded cell.")
+    return finish(SolverStatus.INCONSISTENT, contradiction="The game contains an exploded cell.")

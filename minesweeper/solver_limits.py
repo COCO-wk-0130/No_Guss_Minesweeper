@@ -1,0 +1,53 @@
+"""Deterministic work budgets and an optional deadline for solver runs."""
+
+from dataclasses import dataclass
+from math import isfinite
+from time import perf_counter
+
+
+@dataclass(frozen=True, slots=True)
+class SolverLimits:
+    max_subset_checks: int = 5_000
+    max_component_size: int = 64
+    max_search_nodes: int = 100_000
+    max_global_work: int = 100_000
+    max_seconds: float | None = None
+
+    def __post_init__(self) -> None:
+        for name in ("max_subset_checks", "max_component_size", "max_search_nodes", "max_global_work"):
+            value = getattr(self, name)
+            if type(value) is not int or value < 0:
+                raise ValueError(f"{name} must be a nonnegative integer")
+        seconds = self.max_seconds
+        if seconds is not None and (
+            type(seconds) not in (int, float) or not isfinite(seconds) or seconds < 0
+        ):
+            raise ValueError("max_seconds must be finite and nonnegative")
+
+
+class LimitReached(RuntimeError):
+    """An evaluation stopped before completing its proof."""
+
+
+class WorkBudget:
+    def __init__(self, limits: SolverLimits) -> None:
+        self.limits = limits
+        self.search_nodes = 0
+        self.global_work = 0
+        self.deadline = None if limits.max_seconds is None else perf_counter() + limits.max_seconds
+
+    def check_time(self) -> None:
+        if self.deadline is not None and perf_counter() >= self.deadline:
+            raise LimitReached("Solver time limit reached.")
+
+    def visit_node(self) -> None:
+        self.check_time()
+        if self.search_nodes >= self.limits.max_search_nodes:
+            raise LimitReached("Search node limit reached.")
+        self.search_nodes += 1
+
+    def spend_global(self, operations: int) -> None:
+        self.check_time()
+        if self.global_work + operations > self.limits.max_global_work:
+            raise LimitReached("Global feasibility work limit reached.")
+        self.global_work += operations
