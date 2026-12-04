@@ -35,7 +35,7 @@ def test_cli_reports_a_loss():
     layout = Board.generate(BoardConfig(2, 2, 2), (0, 0), Random(1))
     mine_row, mine_column = min(layout.mines)
     result = run_cli(
-        "--rows", "2", "--columns", "2", "--mines", "2", "--seed", "1",
+        "--random", "--rows", "2", "--columns", "2", "--mines", "2", "--seed", "1",
         commands=f"reveal 1 1\nreveal {mine_row + 1} {mine_column + 1}\n",
     )
     assert result.returncode == 0
@@ -72,3 +72,30 @@ def test_cli_can_exit_cleanly_at_end_of_input():
     assert result.returncode == 0
     assert result.stderr == ""
     assert "Mines 10 | Flags 0" in result.stdout
+
+
+def test_default_cli_rejects_a_guess_then_retries_at_a_different_start():
+    result = run_cli("--rows", "1", "--columns", "3", "--mines", "1", "--seed", "17",
+                     "--max-attempts", "1", commands="reveal 1 2\nreveal 1 1\n")
+    assert result.returncode == 0 and result.stderr == ""
+    assert "No verified board was generated. Reached the attempt limit. Use reveal to retry." in result.stdout
+    assert "\n1 0 1 .\nYou won!" in result.stdout
+    assert "AMBIGUOUS" not in result.stdout and "trace" not in result.stdout
+
+
+def test_default_timeout_stays_hidden_and_random_mode_works_with_the_same_limits():
+    options = ("--rows", "1", "--columns", "1", "--mines", "0", "--generation-seconds", "0")
+    verified = run_cli(*options, commands="reveal 1 1\nreveal 1 1\nquit\n")
+    assert verified.returncode == 0 and verified.stderr == ""
+    assert verified.stdout.count("Reached the generation time limit.") == 2
+    assert "\n1 .\n" in verified.stdout and "\n1 0\n" not in verified.stdout
+    random = run_cli("--random", *options, commands="reveal 1 1\n")
+    assert random.returncode == 0 and "You won!" in random.stdout
+
+
+def test_cli_has_no_layout_before_a_successful_unflagged_reveal():
+    result = run_cli("--rows", "1", "--columns", "1", "--mines", "0", "--generation-seconds", "0",
+                     commands="flag 1 1\nreveal 1 1\nquit\n")
+    assert result.returncode == 0 and result.stderr == ""
+    assert "\n1 F\n" in result.stdout
+    assert "generation time limit" not in result.stdout

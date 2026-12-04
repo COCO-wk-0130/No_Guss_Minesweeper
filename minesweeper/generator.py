@@ -1,5 +1,6 @@
 """Generate fixed layouts and accept only a replayable logical solution."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from enum import Enum, auto
 from math import isfinite
@@ -30,10 +31,11 @@ class GenerationStatus(Enum):
 class GenerationOptions:
     capability: SolverCapability = SolverCapability.GLOBAL
     max_attempts: int = 100
-    max_seconds: float | None = None
+    max_seconds: float | None = 5.0
     solver_limits: SolverLimits = SolverLimits()
     detailed_diagnostics: bool = False
     diagnostic_limits: DiagnosticLimits = DiagnosticLimits()
+    verification_limits: SolverLimits = SolverLimits()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "capability", SolverCapability(self.capability))
@@ -82,6 +84,7 @@ class AcceptedBoard:
     game: Game
     candidate_seed: int
     trace: SolutionTrace
+    initial_flags: frozenset[Position] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,6 +112,11 @@ def _bounded_limits(limits: SolverLimits, deadline: float | None) -> SolverLimit
     return replace(limits, max_seconds=remaining)
 
 
+def _check_deadline(deadline: float | None) -> None:
+    if deadline is not None and perf_counter() >= deadline:
+        raise LimitReached("Generation deadline reached before acceptance.", LimitKind.TIMEOUT)
+
+
 def _visibility(config: BoardConfig, game: Game | None, result: SolverResult | None) -> tuple[int, int]:
     if game is None:
         return 0, config.rows * config.columns
@@ -131,13 +139,16 @@ def _try_candidate(
     attempt: int,
     options: GenerationOptions,
     deadline: float | None,
+    initial_flags: frozenset[Position],
 ) -> _Attempt:
     game = result = accepted = None
     reason = detail = None
     solver_seconds = verification_seconds = 0.0
     try:
         layout = Board.generate(config, first_click, Random(candidate_seed))
-        game = Game.from_layout(layout, first_click)
+        _check_deadline(deadline)
+        game = Game.from_layout(layout, first_click, initial_flags=initial_flags)
+        _check_deadline(deadline)
         started = perf_counter()
         try:
             result = solve(game, options.capability, limits=_bounded_limits(options.solver_limits, deadline))
@@ -151,18 +162,20 @@ def _try_candidate(
             reason = RejectionReason.INVALID_DEDUCTION
             detail = "The solver's claims or actions disagree with the fixed layout."
         if reason is None:
+            _check_deadline(deadline)
             if game.state is not GameState.WON:
                 raise TraceVerificationError("The solver reported a win before revealing all safe cells.")
             started = perf_counter()
             try:
                 verify_trace(layout, first_click, result.rounds, options.capability,
-                             limits=_bounded_limits(options.solver_limits, deadline))
+                             limits=_bounded_limits(options.verification_limits, deadline),
+                             initial_flags=initial_flags)
             finally:
                 verification_seconds = perf_counter() - started
-            player_game = Game.from_layout(layout, first_click)
-            if deadline is not None and perf_counter() >= deadline:
-                raise LimitReached("Generation deadline reached before acceptance.", LimitKind.TIMEOUT)
-            accepted = AcceptedBoard(player_game, candidate_seed, result.rounds)
+            _check_deadline(deadline)
+            player_game = Game.from_layout(layout, first_click, initial_flags=initial_flags)
+            _check_deadline(deadline)
+            accepted = AcceptedBoard(player_game, candidate_seed, result.rounds, initial_flags)
 
     except TraceVerificationError as error:
         reason, detail = RejectionReason.TRACE_VERIFICATION_FAILED, str(error)
@@ -181,6 +194,10 @@ def _try_candidate(
         accepted = None
         revealed, unresolved = None, None
 
+    if accepted is not None and deadline is not None and perf_counter() >= deadline:
+        reason, detail = RejectionReason.EXECUTION_TIMEOUT, "Generation deadline reached before returning the board."
+        accepted = None
+
     record = CandidateRecord(
         config, master_seed, candidate_seed, first_click, attempt, options.capability,
         result.status if result is not None else None, reason, detail,
@@ -197,11 +214,17 @@ def generate(
     master_seed: int,
     *,
     options: GenerationOptions = GenerationOptions(),
+    initial_flags: Iterable[Position] = (),
 ) -> GenerationResult:
     """Try bounded seeded candidates and return a fresh game only after proof replay."""
     config.validate_position(first_click)
     if type(master_seed) is not int:
         raise TypeError("master_seed must be an integer")
+    flags = frozenset(initial_flags)
+    for position in flags:
+        config.validate_position(position)
+    if first_click in flags:
+        raise ValueError("The starting cell cannot be flagged.")
     started = perf_counter()
     deadline = None if options.max_seconds is None else started + options.max_seconds
     seeds = Random(master_seed)
@@ -214,7 +237,7 @@ def generate(
             status = GenerationStatus.EXECUTION_TIMEOUT
             break
         candidate_seed = master_seed if attempt == 1 else seeds.getrandbits(64)
-        evaluation = _try_candidate(config, first_click, master_seed, candidate_seed, attempt, options, deadline)
+        evaluation = _try_candidate(config, first_click, master_seed, candidate_seed, attempt, options, deadline, flags)
         if options.detailed_diagnostics and evaluation.ambiguity_proof is not None:
             pending.append((len(records), evaluation.ambiguity_proof))
         records.append(evaluation.record)

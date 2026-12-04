@@ -2,9 +2,11 @@
 
 import argparse
 from collections.abc import Sequence
+from random import Random
 
 from .board import BoardConfig, Position
 from .game import CellState, Game, GameState
+from .generator import GenerationOptions, GenerationStatus, generate
 
 
 def _render_board(game: Game) -> str:
@@ -37,19 +39,29 @@ def _parse_position(arguments: list[str]) -> Position:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Start a terminal game and return its process exit code."""
-    parser = argparse.ArgumentParser(description="Play the No-Guess Minesweeper Phase 1 engine.")
+    parser = argparse.ArgumentParser(description="Play No-Guess Minesweeper.")
     parser.add_argument("--rows", type=int, default=9)
     parser.add_argument("--columns", type=int, default=9)
     parser.add_argument("--mines", type=int, default=10)
     parser.add_argument("--seed", type=int)
+    parser.add_argument("--random", action="store_true", help="play with traditional random placement")
+    parser.add_argument("--max-attempts", type=int, default=100, help="verified generation attempt limit")
+    parser.add_argument("--generation-seconds", type=float, default=5.0, help="verified generation time limit")
     options = parser.parse_args(argv)
     try:
         config = BoardConfig(options.rows, options.columns, options.mines)
+        generation = GenerationOptions(max_attempts=options.max_attempts, max_seconds=options.generation_seconds)
     except ValueError as error:
         parser.error(str(error))
 
     game = Game(config, seed=options.seed)
-    actions = {"reveal": game.reveal, "flag": game.flag, "unflag": game.unflag}
+    retries = Random(options.seed)
+    request_seed = options.seed if options.seed is not None else retries.getrandbits(64)
+    failures = {
+        GenerationStatus.ATTEMPT_LIMIT: "Reached the attempt limit.",
+        GenerationStatus.EXECUTION_TIMEOUT: "Reached the generation time limit.",
+        GenerationStatus.CORRECTNESS_FAILURE: "Generation could not verify the candidate.",
+    }
     print("Use reveal ROW COLUMN, flag ROW COLUMN, unflag ROW COLUMN, or quit.")
     print("Row and column numbers start at 1.")
     print(_render_board(game))
@@ -67,15 +79,26 @@ def main(argv: Sequence[str] | None = None) -> int:
         command, *arguments = tokens
         if command == "quit" and not arguments:
             return 0
-        action = actions.get(command)
-        if action is None:
+        if command not in ("reveal", "flag", "unflag"):
             print("Enter reveal, flag, unflag, or quit.")
             continue
         try:
-            action(_parse_position(arguments))
+            position = _parse_position(arguments)
+            config.validate_position(position)
         except ValueError as error:
             print(f"Invalid move ({error}).")
             continue
+        if (command == "reveal" and game.state is GameState.READY and not options.random
+                and game.cell_at(position).state is not CellState.FLAGGED):
+            flags = (cell for cell in config.positions() if game.cell_at(cell).state is CellState.FLAGGED)
+            result = generate(config, position, request_seed, options=generation, initial_flags=flags)
+            if result.accepted is None:
+                print(f"No verified board was generated. {failures[result.status]} Use reveal to retry.")
+                request_seed = retries.getrandbits(64)
+                continue
+            game = result.accepted.game
+        else:
+            getattr(game, command)(position)
         print(_render_board(game))
 
     print("You won!" if game.state is GameState.WON else "You hit a mine.")

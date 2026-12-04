@@ -1,134 +1,142 @@
-# Phase 04 — No-Guess Board Generation
+# Phase 04 — Verified No-Guess Board Generation
 
-## 1. Objective
+Phase 4 delivers a bounded generator that returns a fresh playable board only after an independent proof checker verifies a complete solution from the player's first reveal. Verified generation is the terminal default. The existing random mode is available with `--random`.
 
-Generate a fixed, first-click-safe board and return it only with a verified complete logical solution. Record why each candidate was rejected and reserve unavoidable-guess classifications for a completed GLOBAL proof.
+## 1. Baseline and requirements audit
 
-## 2. Baseline and Implementation
+The continuation began from commit `1be932f` on `feature/phase-04-no-guess-generator`. All **226 baseline tests passed** on Windows with Python 3.15.0 and pytest 9.2.0. The original diagnostic report was preserved byte for byte and keeps its original measurements and conditions. [Guess-situation diagnostic milestone](GUESS_SITUATION_DETECTION_REPORT.md)
 
-The work began on `feature/phase-04-no-guess-generator` at `v0.3.0` (`8f16b61`). All **196 baseline tests passed in 1.10 seconds** on Windows with Python 3.15.0 and pytest 9.2.0. The Phase 2 and Phase 3 CSV files were preserved.
+| Requirement | Audit at start of continuation | Completion evidence |
+| --- | --- | --- |
+| Receive dimensions, mine count, first-click coordinates, and seed | Complete | The generator preserves the master-to-candidate seed sequence and validates the start. The CLI collects the click before generation. |
+| Generate a randomized candidate and reveal its protected start | Complete in the API | The CLI now uses it by default. Preplaced flags are preserved in solver, replay, and player sessions. |
+| Run the logical solver using restricted visible information | Complete | Inference remains separate from the fixed layout. Proof checking also receives only a visible snapshot. |
+| Store a structured deduction sequence | Complete | The accepted result carries the checked trace, selected seed, and initial flags. |
+| Reject unsolved or unverified candidates | Partial | The new checker validates every deduction independently of the production solver. Correct guesses and unsupported advanced evidence fail the check. |
+| Accept only a complete solution revealing every safe cell | Additional verification required | Replay must reach `WON` on a fresh session. Every accepted benchmark board was audited against its seed and the returned player game. |
+| Return the original fixed layout for play | API complete, CLI integration missing | Verification and gameplay start in separate sessions on the same immutable board with the same first reveal and flags. The random CLI remains available explicitly. |
+| Bound attempts and generation time, and clearly report failure | Partial | A default 100 attempts and five-second request budget were measured. Solver and verifier have separate work and time limits. The CLI keeps the unrevealed game available for retry. |
+| Preserve rejection and guess-situation diagnostics | Complete | Historical CSVs were preserved. Both new budget policies recorded the same proven ambiguities and the same unresolved search limit. |
+| Benchmark center, edge, and corner starts with latency and verification costs | Missing | Two matched 900-request matrices, a work-only replay, and a paired verifier comparison were completed. |
 
-`generate(config, first_click, master_seed, options=...)` samples the first candidate with the master seed, then draws retry seeds from a private seeded random generator. It uses the engine's existing first-click protection. The `Game.from_layout` constructor starts independently playable sessions on the same immutable layout. Validation and replay use their own sessions. The returned player game opens only the selected first click and its normal flood-fill region.
+## 2. Independent proof verification
 
-Generation defaults to GLOBAL capability, 100 attempts, the Phase 3 deterministic solver budgets, and core diagnostics. The caller can configure attempt, request time, and per-solve limits. The request deadline is cooperative and caps both solving and replay. A request can exhaust its attempts even when its individual candidates fail by different causes. Correctness failures stop the request and retain the failing candidate record.
+The checker uses the visible clues, confirmed mines from earlier checked rounds, and the unresolved cells. Each batch is checked before any replay move. The replay audits claims against the fixed layout separately, applies only checked safe reveals through the engine, and requires a win. The initial reveal and zero expansion use the existing engine rules. A trace with no deductions passes only when that starting reveal completes the board.
 
-## 3. Acceptance and Trace Verification
-
-Acceptance requires the solver to win on the candidate and the recorded trace to win again from the original start. The verifier reconstructs visible information for each round, recomputes the deterministic proof, compares the structured evidence and claimed cells, and applies the proven safe moves. Explanatory text can change independently of the proof. A separate layout audit checks the recorded safe and mine claims against ground truth outside inference.
-
-Each initial flood reveal follows the zero-clue rule. Every subsequent reveal is implied by a replayed deduction or a resulting zero region. Induction over the certificate establishes that every revealed cell is safe and that the complete solution needs no guess from the chosen start. A stalled, ambiguous, interrupted, contradictory, or unverified candidate provides no player game. Benchmark auditing reconstructs the seeded layout and also exercises the returned player game through the trace, outside generation timings.
-
-## 4. Guess-Situation Analysis
-
-### Failure classification
-
-| Candidate rejection | Evidence |
+| Technique | Independent check |
 | --- | --- |
-| `INSUFFICIENT_CAPABILITY` | The selected solver stopped without a proof of ambiguity. |
-| `PROVEN_UNAVOIDABLE_GUESS` | The terminal GLOBAL analysis completed and found compatible arrangements with both values possible for each unresolved cell. |
-| `COMPUTATIONAL_LIMIT` | A deterministic work, component-size, or search budget prevented the solver or verifier from finishing. |
-| `EXECUTION_TIMEOUT` | The solver, verifier, or request reached its wall-clock deadline. A request can time out before starting a candidate. |
-| `INCONSISTENT_CONSTRAINTS` | The solver reported inconsistent visible constraints. |
-| `INVALID_DEDUCTION` | A recorded claim or solver action disagreed with the candidate's fixed layout. |
-| `TRACE_VERIFICATION_FAILED` | A reported solution failed proof replay or failed to reveal every safe cell. |
-| `INTERNAL_ERROR` | An unexpected implementation failure or unsupported terminal result occurred. |
+| Basic | Rebuild each clue equation from adjacent coordinates in the visible snapshot. Check the source clue, confirmed mines, unresolved cells, and remaining count. Zero forces all residual cells safe, and a full count forces them mined. |
+| Subset | Walk the provenance graph, tie every original equation back to its visible clue, and verify that each subtraction uses a strict subset. Verify the exact residual cells and count before accepting the claimed values. |
+| CSP | Rebuild components with union-find and enumerate them independently using bit-mask substitution, propagation, and branching on the smallest residual equation. Require a feasible witness for the claimed value and exclude its opposite. Cross-check the stored equations, count layers, possible-value masks, and assignment counts. |
+| GLOBAL | Recombine independently enumerated component counts using bit-set sums. Account for every possible allocation to unconstrained cells. Cross-check the stored count support and outside allocations, then exclude the opposite value in every globally supported case. |
 
-The original solver statuses remain intact. `LIMIT_REACHED` now carries a work or timeout subtype. A terminal `AMBIGUOUS` result retains its completed GLOBAL proof. Partial searches identify unresolved cases, and a locally ambiguous component does not establish unavoidable guessing while another cell is forced.
+Because the checker assigns both possible values at each unresolved exact branch and prunes only impossible equations, its support masks record every feasible value. GLOBAL count recombination is exact because components couple only through the total mine count and the outside cells. Each accepted move therefore follows from visible information at the point it is played. If checking times out or exhausts work, the candidate remains unverified and is rejected.
 
-### Ambiguity evidence
+The checker shares the visible snapshot type, coordinate and evidence records, game state and flood-fill implementation, and work-budget accounting with production. Its clue geometry, component grouping, search bookkeeping, and global feasibility calculation are separate from production inference. A defect in the shared engine's visible clues or replay transitions remains a common-mode risk. Board and engine tests, brute-force cross-checks, and the separate seeded-layout audit cover those interfaces. The verifier checks the certificate for the selected start, including any initial flags.
 
-The optional analysis reads the completed proof. It records component sizes and the number of component assignments in globally supported mine-count layers. It identifies two-cell, three-cell, larger, independently ambiguous, unconstrained, and globally coupled patterns. A variable number of mines in a component or outside region demonstrates multiple global allocations. Two or more components with fixed supported mine counts and multiple assignments are sufficient to label independent ambiguity. This independence test is conservative when a component supports several mine counts.
+## 3. CLI and limits
 
-An exact 50/50 label requires a symmetric pair under the uniform distribution over all compatible layouts. A constrained two-cell component qualifies when its only supported count is one and both swapped placements exist. Two unconstrained cells qualify when every global allocation leaves exactly one mine for the pair. In both cases swapping the pair preserves all outside placements and pairs the compatible layouts one to one. Other two-cell ambiguity gets a structural label only. No inferred probability is used for a move.
+`python -m minesweeper` generates only after a valid, unflagged first reveal. On success it opens the verified layout for play. On failure it shows the cause and accepts another `reveal` at the same or a different cell using a fresh retry seed. Traces and unrevealed mine locations stay out of the terminal view. The `--random` option selects traditional placement. The terminal exposes `--max-attempts` and `--generation-seconds`.
 
-The diagnostic pass uses existing proof statistics and does not enumerate additional layouts. Its bounds apply per diagnosed candidate. Detailed work runs after candidate selection, outside the generation deadline and timings. A cutoff retains the core reason and marks component details partial. Errors in optional reporting are recorded separately.
+The default request has 100 attempts and five seconds for candidate construction, starting reveals, solving, checking, and player-game preparation. Deadline checks are cooperative. An individual engine operation can run past a check interval, and acceptance still requires the deadline to hold after verification. `GenerationOptions.solver_limits` and `verification_limits` have independent work budgets and optional time limits, capped by the remaining request time. The verification work budget covers subset provenance steps, component size, search nodes, and global feasibility operations. `max_seconds=None` enables request-level work-only operation with the default time-free solver and verifier limits. Optional ambiguity summaries run after selection and are measured separately.
 
-### Benchmark method and generation outcomes
+## 4. Tests and correctness evidence
 
-The benchmark used the Phase 3 configuration and center-start policy, GLOBAL capability, master seeds `0` through `99` per configuration, and a cap of **12 attempts per request**. The beginner, intermediate, and expert labels identify the 9 × 9 with 10 mines, 16 × 16 with 40 mines, and 16 × 30 with 99 mines configurations. They are configuration labels for this comparison. There were no wall-clock cutoffs during measurement. Optional detailed diagnostics were enabled.
+The complete suite passed **243 tests in 1.68 seconds**, including 17 added tests. The original CLI loss scenario now explicitly selects traditional random mode to retain its original behavior. End-to-end tests exercise a rejected first click followed by a successful retry, timeouts with the board still covered, flags blocking an initial reveal, and both play modes.
 
-| Configuration | Requests | Accepted | Failed requests | Request failure rate | Candidates | Rejected candidates | Proven forced-guess rate per candidate |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Beginner | 100 | 100 | 0 | 0.0% | 108 | 8 | 7.4% |
-| Intermediate | 100 | 100 | 0 | 0.0% | 141 | 41 | 29.1% |
-| Expert | 100 | 93 | 7 | 7.0% | 500 | 407 | 81.4% |
-| **Total** | **300** | **293** | **7** | **2.3%** | **749** | **456** | **60.9%** |
+Proof tests replay subset, CSP, and GLOBAL traces with production inference disabled. They reject forged evidence even when every claim agrees with the hidden layout, including a correct guess from an ambiguous opening. A brute-force reference covers 4,032 layout and visible-state pairs on 2 × 3 boards. A separate exhaustive fixture compares all feasible assignments and count-layer masks across 36 small equation systems. Fake-clock tests expire the total budget independently during placement, solving, and verification. Work-limit tests verify that a genuine production solution cannot bypass independent verification limits.
 
-All rejected candidates in this run were proven unavoidable guesses. All seven failed requests exhausted their attempt budgets. Candidate-level resource-limit and internal correctness failure rates were each **0%** for all three configurations. There were zero diagnostic errors and **zero invalid accepted boards** in the separate accepted-board audit. The raw candidate CSV records rejections and proven status per layout. The request CSV records accepted seeds and failures separately. [Candidate CSV](../benchmarks/phase_04_candidates.csv) · [Request CSV](../benchmarks/phase_04_requests.csv) · [Summary CSV](../benchmarks/phase_04_summary.csv)
+## 5. Generation benchmark
 
-The original Phase 3 GLOBAL run and the 300 first attempts matched on configuration, seed, starting coordinate, and solver outcome. Both had **182 solved** and **118 ambiguous** first layouts. The additional 111 accepted requests came from retries.
+The benchmark used GLOBAL capability and master seeds `0` through `99` for each configuration, starting position, and budget policy. Center was `(rows // 2, columns // 2)`, edge was `(0, columns // 2)`, and corner was `(0, 0)`. Beginner is 9 × 9 with 10 mines, intermediate is 16 × 16 with 40, and expert is 16 × 30 with 99. These are standard board configurations. The default policy used 100 attempts and five seconds. The work-only policy used the same attempt and deterministic computation limits with no request, solver, or verifier wall-clock cutoff.
 
-### Ambiguity distributions
+The benchmark recorded per-candidate rejection, solver and verification time, optional diagnostic cost, per-request attempts and latency, and accepted trace size. It audited each accepted candidate by reconstructing its seeded layout, checking the trace again, and playing that trace on the returned player game. The audit runs outside the generation timing. P95 is the nearest rank. [Group summary](../benchmarks/phase_04_generation_summary.csv) · [Request CSV](../benchmarks/phase_04_generation_requests.csv) · [Candidate CSV](../benchmarks/phase_04_generation_candidates.csv)
 
-Frequencies below use proven ambiguous candidates with complete details as the denominator. Classes can overlap. All 456 proven ambiguous candidates were described fully in this run.
+### Proposed defaults by configuration and start
 
-| Configuration | Ambiguous | Two-cell | Exact 50/50 | Three-cell | Larger component | Multiple independent | Unconstrained | Global allocations | Other |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Beginner | 8 | 3 (37.5%) | 3 (37.5%) | 1 | 4 | 0 | 4 | 4 | 0 |
-| Intermediate | 41 | 14 (34.1%) | 13 (31.7%) | 4 | 27 | 3 | 22 | 19 | 0 |
-| Expert | 407 | 173 (42.5%) | 168 (41.3%) | 72 | 362 | 93 | 341 | 326 | 0 |
-| **Total** | **456** | **190 (41.7%)** | **184 (40.4%)** | **77** | **393** | **96** | **367** | **349** | **0** |
+Each group accepted 100 of 100 requests. Times are milliseconds.
 
-The six candidates with a two-cell label and no certified 50/50 illustrate why size alone is insufficient. The larger-component, unconstrained-cell, and global-allocation categories occurred in 86.2%, 80.5%, and 76.5% of proven ambiguous candidates, respectively. The summary CSV includes the frequencies of every class by configuration.
+| Configuration | Start | Candidates | Proven guesses | Mean | Median | P95 | Max | Mean attempts | Max attempts |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Beginner | Center | 108 | 8 | 4.277 | 4.021 | 6.266 | 9.012 | 1.08 | 3 |
+| Beginner | Edge | 109 | 9 | 4.521 | 4.219 | 6.812 | 10.931 | 1.09 | 3 |
+| Beginner | Corner | 116 | 16 | 4.842 | 4.578 | 7.895 | 10.810 | 1.16 | 3 |
+| Intermediate | Center | 141 | 41 | 60.096 | 47.914 | 128.287 | 175.863 | 1.41 | 4 |
+| Intermediate | Edge | 158 | 58 | 78.367 | 70.107 | 152.545 | 263.717 | 1.58 | 5 |
+| Intermediate | Corner | 159 | 59 | 74.344 | 68.095 | 125.733 | 154.712 | 1.59 | 5 |
+| Expert | Center | 532 | 432 | 792.602 | 657.879 | 1894.495 | 2553.746 | 5.32 | 20 |
+| Expert | Edge | 689 | 588 | 880.826 | 737.283 | 2252.173 | 3158.159 | 6.89 | 22 |
+| Expert | Corner | 832 | 732 | 751.913 | 556.338 | 1912.489 | 2910.808 | 8.32 | 39 |
 
-### Progress and diagnostic cost
+### Matched policies
 
-The completion percentage averages safe cells revealed over proven ambiguous candidates. Unresolved counts average hidden cells whose values remained unknown at candidate rejection. Core generation time ends before optional summaries and excludes the separate accepted-board audit.
+| Policy | Requests accepted | Request failure rate | Candidates accepted | Candidate acceptance rate | Proven guess rate per candidate | Mean attempts | Max attempts | Mean ms | Median ms | P95 ms | Max ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 attempts, five seconds | 900 / 900 | 0% | 900 / 2,844 | 31.65% | 68.32% | 3.16 | 39 | 294.643 | 65.414 | 1409.597 | 3158.159 |
+| 100 attempts, work only | 900 / 900 | 0% | 900 / 2,844 | 31.65% | 68.32% | 3.16 | 39 | 261.526 | 65.960 | 1259.753 | 2852.466 |
 
-| Configuration | Mean safe cells revealed at ambiguity | Mean unresolved cells at rejection | Mean core time per request | Total detail time | Detail overhead relative to core time |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Beginner | 76.23% | 20.63 | 6.465 ms | 0.094 ms | 0.015% |
-| Intermediate | 77.79% | 58.83 | 54.926 ms | 0.444 ms | 0.008% |
-| Expert | 72.53% | 135.37 | 461.151 ms | 3.041 ms | 0.007% |
-| **Total** | **73.06%** | **126.47** | **174.181 ms** | **3.580 ms** | **0.007%** |
+The policies selected the same candidate seed for every request. A fresh work-only process with `PYTHONHASHSEED=37` matched every non-timing field for 90 requests and 340 candidates covering seeds `0` through `9` in every configuration and starting position. These are single-run latencies. The observed difference between the policy timings includes run-to-run variability.
 
-A core-only replay with `PYTHONHASHSEED=37` matched all 749 candidate rows and 300 request rows on selection, status, and progress. Reproduce the run from the project root with the same Python environment. Choose a separate output directory to preserve the published measurements.
+Per policy, there were 1,943 proven-guess rejections and one computational-limit rejection. The limit occurred on expert edge master seed `55`, attempt `8`, and a later candidate verified successfully. The limited candidate stayed unresolved. All other rejection categories, including execution timeouts, invalid deductions, inconsistent constraints, trace-verification failures, and internal errors, recorded zero. **Zero invalid accepted boards** were observed across all 1,800 audits. Accepted traces averaged **31.37 rounds** and **152.61 records** in each policy, with maxima of **104 rounds** and **336 records**.
+
+Run the new matrix from the repository root. Use a separate directory to retain the published results.
 
 ```sh
-python -m benchmarks.phase_04 --output-dir phase_04_replay
-python -m benchmarks.phase_04 --core-only --output-dir phase_04_core_replay
+python -m benchmarks.phase_04_generation --output-dir phase_04_generation_replay
+python -m benchmarks.phase_04_generation --budget work-only --seed-count 10 --output-dir phase_04_repro_check
 ```
 
-## 5. Changed Files
+## 6. Guess-situation analysis and baseline comparison
+
+Candidate non-completion remains distinct from request failure. A stall indicates insufficient capability, and a limit leaves the result unresolved. Only completed GLOBAL proof can establish an unavoidable guess. The ambiguity labels and exact 50/50 symmetry test are unchanged. In the default matrix, all 1,943 proven cases were fully described. There were 594 two-cell cases and 576 exact 50/50 cases. The other counts were 289 three-cell, 1,753 larger component, 300 multiple independent components, 1,676 unconstrained-cell, and 1,539 global-allocation cases. Labels can overlap.
+
+The original 12-attempt, no-wall-deadline center benchmark remains archived. The new center runs reproduced all 749 of its candidate seeds and outcomes through the original attempt prefixes. The old benchmark accepted 293 of 300 center requests. The new runs accepted all 300 center requests, resolving the seven previously capped expert requests through later attempts. The first candidate also reproduced all 300 Phase 3 GLOBAL outcomes. [Original diagnostic summary](../benchmarks/phase_04_summary.csv) · [Original candidate CSV](../benchmarks/phase_04_candidates.csv) · [Original request CSV](../benchmarks/phase_04_requests.csv)
+
+## 7. Verification cost and bottlenecks
+
+| Policy | Total core generation | Solver time | Independent verification | Verification share | Detailed diagnostics | Diagnostic share |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Default | 265.18 s | 244.15 s | 18.59 s | 7.01% | 27.97 ms | 0.0106% |
+| Work only | 235.37 s | 216.66 s | 16.52 s | 7.02% | 24.22 ms | 0.0103% |
+
+To isolate verifier cost, I ran both the archived production-replay verifier and the independent checker against the same 36 accepted center layouts and traces, 12 per configuration. Each checker ran three times per trace with alternating order. The table reports the mean of each trace's median. The independent checker took about 74% less time on this sample.
+
+| Configuration | Old verification mean | Independent verification mean |
+| --- | ---: | ---: |
+| Beginner | 3.535 ms | 0.886 ms |
+| Intermediate | 23.238 ms | 5.625 ms |
+| Expert | 107.029 ms | 28.202 ms |
+| **All** | **44.601 ms** | **11.571 ms** |
+
+A separate profile of an 81-round expert trace attributed 159.40 ms of 168.58 ms under instrumentation to copying visible snapshots and 5.05 ms to checking proof batches. The two independent component searches took 0.14 ms. These instrumented timings identify snapshot copying as the bottleneck for that trace. Harder certificates can spend more time in exact search. In the full benchmark, solver time dominated generation and verification accounted for about 7%. All timing samples used full proof checks.
+
+## 8. Files and remaining limitations
 
 | Paths | Change |
 | --- | --- |
-| `minesweeper/generator.py`, `minesweeper/solution_trace.py`, `minesweeper/generation_diagnostics.py` | Added bounded generation, trace replay, rejection classes, and ambiguity summaries |
-| `minesweeper/game.py` | Added fixed-layout start sessions |
-| `minesweeper/solver_limits.py`, `minesweeper/constraint_search.py`, `minesweeper/global_constraints.py`, `minesweeper/advanced_solver.py`, `minesweeper/solver_session.py` | Added typed limit causes and retained completed terminal GLOBAL evidence |
-| `tests/test_generator.py`, `tests/test_generation_diagnostics.py` | Added acceptance, failure classification, proof, and reporting tests |
-| `benchmarks/phase_04.py`, `benchmarks/phase_04_candidates.csv`, `benchmarks/phase_04_requests.csv`, `benchmarks/phase_04_summary.csv` | Added generation benchmark and measurements |
-| `README.md`, `reports/PHASE_04_REPORT.md` | Documented the Python API and findings |
+| `minesweeper/proof_checker.py`, `minesweeper/solution_trace.py` | Independent arithmetic, feasibility, and bounded replay checks |
+| `minesweeper/cli.py`, `minesweeper/game.py`, `minesweeper/generator.py` | Default verified play, explicit random mode, flags, retries, and separate limits |
+| `tests/test_proof_checker.py`, `tests/test_generator.py`, `tests/test_cli.py` | Proof, reference, deadline, regression, and integrated CLI tests |
+| `benchmarks/phase_04.py`, `benchmarks/phase_04_generation.py` | Preserved diagnostic protocol and added the two generation policies |
+| `benchmarks/phase_04_generation_requests.csv`, `benchmarks/phase_04_generation_candidates.csv`, `benchmarks/phase_04_generation_summary.csv` | Added the measured expanded benchmark results |
+| `README.md`, `reports/PHASE_04_REPORT.md`, `reports/GUESS_SITUATION_DETECTION_REPORT.md` | Updated play and API instructions, final assessment, and preserved milestone report |
 
-## 6. Test Results
+Generation is bounded and can fail for settings outside this sample. The five-second and 100-attempt defaults remain experimental. The guarantee applies to each accepted trace and its specified starting state. The benchmark measures the tested Python version, seeds, and first-click policies. Future performance improvements should profile solver workload and snapshot creation first, retaining independent proof checks and separate rejection causes.
 
-The complete suite passed **226 tests in 1.10 seconds**, including 30 new tests and all 196 earlier tests. Tests cover genuine and temporary 50/50 situations, independent components, unbiased and unequally weighted two-cell patterns, forced and ambiguous global allocations, contradictory input, interrupted search, optional diagnostic cutoffs, trace tampering, and seeded retries. Fault injection exercises invalid deductions, inconsistent states, trace failures, exceptions, and diagnostic errors. Candidate and request benchmark rates have a separate denominator test.
+## 9. Completion and Git handoff
 
-## 7. Limitations and Next Steps
+Every Phase 4 criterion passed. The integrated CLI works in both modes, bounded independent verification checks complete traces, and the full test and benchmark runs found zero invalid accepted boards. No unresolved requirement or deviation was identified. The branch is ready for review and an approved fast-forward merge. Proposed version `0.4.0`, tag `v0.4.0`, and commit message `feat: complete verified no-guess generation`.
 
-- The guarantee applies to boards returned by the verified Python API for their chosen starting coordinate. The existing random terminal entry point keeps its original gameplay.
-- The verifier reuses the production deduction rules on a fresh session. The benchmark adds a ground-truth audit and playback on the returned game. An independently implemented advanced proof checker remains a useful future validation tool.
-- Exact 50/50 labels cover the proven symmetric two-cell cases above. General probability calculations and independence proofs for variable mine-count allocations are outside the diagnostic method.
-- These rates describe the sample, capability, and retry cap used. The expert configuration accounted for every failed request and most diagnostic observations. Measure broader seed groups and alternate starting locations before setting a release retry budget. Profile repeated solver and replay work before optimizing. Keep acceptance tied to a verified complete trace if candidate selection changes.
-
-## 8. Unresolved Issues and Deviations
-
-None identified within the requested generation and diagnostic scope.
-
-## 9. Completion and Git Handoff
-
-Phase 4 meets the generation and diagnostic acceptance criteria. The branch is ready for review and an approved fast-forward merge. The recommended commit message is `feat: add verified generation and guess diagnostics`. Proposed version `0.4.0`, tag `v0.4.0`.
-
-Recommended commands after explicit approval for commit, merge, and tag.
+Recommended commands after explicit approval for the commit, merge, and tag.
 
 ```powershell
 git status --short --branch
-git add -- README.md minesweeper/advanced_solver.py minesweeper/constraint_search.py minesweeper/game.py minesweeper/global_constraints.py minesweeper/solver_limits.py minesweeper/solver_session.py
-git add -- minesweeper/generation_diagnostics.py minesweeper/generator.py minesweeper/solution_trace.py tests/test_generation_diagnostics.py tests/test_generator.py
-git add -- benchmarks/phase_04.py benchmarks/phase_04_candidates.csv benchmarks/phase_04_requests.csv benchmarks/phase_04_summary.csv reports/PHASE_04_REPORT.md
+git add -- README.md minesweeper/cli.py minesweeper/game.py minesweeper/generator.py minesweeper/solution_trace.py minesweeper/proof_checker.py
+git add -- tests/test_cli.py tests/test_generator.py tests/test_proof_checker.py benchmarks/phase_04.py benchmarks/phase_04_generation.py
+git add -- benchmarks/phase_04_generation_requests.csv benchmarks/phase_04_generation_candidates.csv benchmarks/phase_04_generation_summary.csv reports/PHASE_04_REPORT.md reports/GUESS_SITUATION_DETECTION_REPORT.md
 git diff --cached --check
-git commit -m "feat: add verified generation and guess diagnostics"
+git commit -m "feat: complete verified no-guess generation"
 git switch main
 git merge --ff-only feature/phase-04-no-guess-generator
-git tag -a v0.4.0 -m "Phase 4 verified generation and guess diagnostics"
+git tag -a v0.4.0 -m "Phase 4 verified no-guess generation"
 ```

@@ -191,3 +191,51 @@ def test_benchmark_keeps_candidate_and_request_rates_separate():
 def test_invalid_generation_limits_are_rejected(kwargs):
     with pytest.raises(ValueError):
         GenerationOptions(**kwargs)
+
+
+def test_verifier_work_budget_is_separate_from_the_solver(monkeypatch):
+    layout = Board(SMALL, frozenset({(0, 0), (0, 2), (0, 4), (2, 0), (4, 1)}))
+    monkeypatch.setattr(Board, "generate", staticmethod(lambda *args: layout))
+    options = GenerationOptions(max_attempts=1, verification_limits=SolverLimits(max_subset_checks=0))
+    outcome = generate(SMALL, SMALL_START, 0, options=options)
+    record, = outcome.candidates
+    assert record.solver_status is SolverStatus.SOLVED and outcome.accepted is None
+    assert record.rejection is RejectionReason.COMPUTATIONAL_LIMIT
+    assert record.detail and "Verification subset evidence" in record.detail
+
+
+@pytest.mark.parametrize("late_stage", ["placement", "solver", "verification"])
+def test_total_deadline_includes_each_acceptance_stage(monkeypatch, late_stage):
+    clock = 0.0
+    events = []
+
+    def instrument(name, operation):
+        def run(*args, **kwargs):
+            nonlocal clock
+            events.append(name)
+            value = operation(*args, **kwargs)
+            if name == late_stage:
+                clock = 5.0
+            return value
+        return run
+
+    monkeypatch.setattr(generator, "perf_counter", lambda: clock)
+    monkeypatch.setattr(Board, "generate", staticmethod(instrument("placement", Board.generate)))
+    monkeypatch.setattr(generator, "solve", instrument("solver", generator.solve))
+    monkeypatch.setattr(generator, "verify_trace", instrument("verification", generator.verify_trace))
+    outcome = generate(BoardConfig(1, 1, 0), (0, 0), 0)
+    assert outcome.status is GenerationStatus.EXECUTION_TIMEOUT and outcome.accepted is None
+    record, = outcome.candidates
+    assert record.rejection is RejectionReason.EXECUTION_TIMEOUT
+    assert events[-1] == late_stage
+
+
+def test_player_starts_with_the_same_flags_and_visible_state_used_for_verification():
+    config, start, flags = BoardConfig(1, 2, 0), (0, 0), frozenset({(0, 1)})
+    outcome = generate(config, start, 7, initial_flags=flags)
+    accepted = outcome.accepted
+    assert accepted is not None and accepted.initial_flags == flags and accepted.trace
+    player_start = view_from_game(accepted.game)
+    assert player_start.revealed == {(0, 0): 0} and player_start.flags == flags
+    layout = Board.generate(config, start, Random(accepted.candidate_seed))
+    verify_trace(layout, start, accepted.trace, initial_flags=accepted.initial_flags)

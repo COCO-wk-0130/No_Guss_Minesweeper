@@ -1,12 +1,13 @@
 """Verify a solution certificate from its selected starting reveal."""
 
-from dataclasses import replace
+from collections.abc import Iterable
 
-from .advanced_solver import SolverCapability, _analyze_round
+from .advanced_solver import SolverCapability
 from .board import Board, Position
 from .game import CellState, Game, GameState
+from .proof_checker import ProofChecker, ProofError
 from .solver import Deduction
-from .solver_limits import LimitKind, LimitReached, SolverLimits, WorkBudget
+from .solver_limits import SolverLimits
 from .solver_session import view_from_game
 
 SolutionTrace = tuple[tuple[Deduction, ...], ...]
@@ -36,35 +37,36 @@ def verify_trace(
     capability: SolverCapability = SolverCapability.GLOBAL,
     *,
     limits: SolverLimits = SolverLimits(),
+    initial_flags: Iterable[Position] = (),
 ) -> None:
     """Replay proofs against fresh visible state and require a win on the same layout."""
-    budget = WorkBudget(limits)
-    replay = Game.from_layout(layout, first_click)
+    capability = SolverCapability(capability)
+    checker = ProofChecker(limits)
+    replay = Game.from_layout(layout, first_click, initial_flags=initial_flags)
     confirmed: set[Position] = set()
     if invalid_claim_count(layout, trace):
         raise TraceVerificationError("The trace contains a claim that disagrees with the layout.")
 
     for index, batch in enumerate(trace, start=1):
-        budget.check_time()
+        checker.budget.check_time()
         if replay.state is not GameState.ACTIVE or not batch:
             raise TraceVerificationError(f"Round {index} is empty or follows a terminal state.")
         view = view_from_game(replay, confirmed)
-        analysis = _analyze_round(view, SolverCapability(capability), budget)
-        if analysis.limit is not None:
-            raise LimitReached(analysis.limit, analysis.limit_kind or LimitKind.WORK)
-        expected = analysis.result.deductions
-        if (analysis.result.contradiction or len(expected) != len(batch)
-                or any(proof != replace(record, explanation=proof.explanation)
-                       for proof, record in zip(expected, batch))):
-            raise TraceVerificationError(f"Round {index} does not match the visible-state proof.")
+        try:
+            safe, mined = checker.verify_batch(view, batch, capability)
+        except ProofError as error:
+            raise TraceVerificationError(f"Round {index} failed the visible-state proof check. {error}") from error
 
-        confirmed.update(analysis.result.mine_cells)
-        for cell in sorted(analysis.result.safe_cells):
-            if replay.cell_at(cell).state is CellState.REVEALED:
+        confirmed.update(mined)
+        for cell in sorted(safe):
+            state = replay.cell_at(cell).state
+            if state is CellState.REVEALED:
                 continue
+            if state is CellState.FLAGGED:
+                replay.unflag(cell)
             if not replay.reveal(cell) or replay.state is GameState.LOST:
                 raise TraceVerificationError(f"Round {index} failed to reveal {cell} safely.")
 
-    budget.check_time()
+    checker.budget.check_time()
     if replay.state is not GameState.WON:
         raise TraceVerificationError("The trace ends before all safe cells are revealed.")

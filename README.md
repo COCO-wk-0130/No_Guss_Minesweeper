@@ -1,6 +1,6 @@
 # No-Guess Minesweeper
 
-No-Guess Minesweeper provides a terminal game and a Python API for generating boards that can be completed by deduction. The terminal game uses randomly placed mines. Its first reveal is safe, and later moves may require guessing.
+No-Guess Minesweeper provides a terminal game and a Python API for generating boards that can be completed by deduction. The default terminal mode chooses a verified board after the first reveal.
 
 ## Play
 
@@ -16,6 +16,8 @@ To choose the board dimensions, mine count, and seed, pass them on the command l
 python -m minesweeper --rows 9 --columns 12 --mines 20 --seed 17
 ```
 
+Use `--random` for traditional placement, where the first reveal is safe and later moves may require guessing. Verified generation defaults to 100 attempts and a five-second deadline. Adjust these with `--max-attempts` and `--generation-seconds`. If generation fails, enter another `reveal` command at the same or a different position to retry.
+
 Rows and columns start at **1**.
 
 | Command | Action |
@@ -27,7 +29,7 @@ Rows and columns start at **1**.
 
 The board uses `.` for a hidden cell, `F` for a flag, and `*` for the mine that ends the game. A number counts neighboring mines, including diagonals. Reveal every safe cell to win.
 
-The game places mines on the first successful reveal. It protects the clicked square and its in-bounds neighbors when there is room for all the mines elsewhere. On denser boards it protects the clicked square alone. To reproduce a layout, use the same seed, dimensions, mine count, first-click coordinates, and engine and Python versions.
+The game places mines on the first successful reveal. It protects the clicked square and its in-bounds neighbors when there is room for all the mines elsewhere. On denser boards it protects the clicked square alone. Layout candidates are reproducible with the same seed, dimensions, mine count, starting coordinates, and engine and Python versions. Timing limits can affect how many candidates a request evaluates.
 
 ## Generate a verified board
 
@@ -43,7 +45,7 @@ if result.accepted is not None:
     trace = result.accepted.trace
 ```
 
-`GenerationOptions` sets attempt, time, and solver-work limits. `GenerationOptions(detailed_diagnostics=True)` summarizes proven ambiguities after candidate selection. Each result includes its terminal status and candidate records. [Phase 4 report](reports/PHASE_04_REPORT.md)
+`GenerationOptions` sets request attempts and time, plus separate `solver_limits` and `verification_limits`. Use `max_seconds=None` for reproducible work-only runs. `GenerationOptions(detailed_diagnostics=True)` summarizes proven ambiguities after candidate selection. Optional `initial_flags` are included in both the verified start and the player's game. [Phase 4 report](reports/PHASE_04_REPORT.md) · [Guess-situation milestone](reports/GUESS_SITUATION_DETECTION_REPORT.md)
 
 ## Run the tests
 
@@ -70,6 +72,8 @@ python3 -m venv .venv
 - [`minesweeper/board.py`](minesweeper/board.py) validates board configurations, places mines, and computes adjacent counts.
 - [`minesweeper/game.py`](minesweeper/game.py) manages reveals, flags, flood fill, and game outcomes.
 - [`minesweeper/cli.py`](minesweeper/cli.py) runs the terminal interface through the public game API.
+- [`minesweeper/generator.py`](minesweeper/generator.py) selects and verifies playable layouts.
+- [`minesweeper/proof_checker.py`](minesweeper/proof_checker.py) independently checks deduction evidence against visible clues.
 - [`tests/`](tests/) contains engine and CLI tests.
 
 The [roadmap](ROADMAP.md) covers the logical solver, verified board generation, and desktop interface. The [Phase 1 report](reports/PHASE_01_REPORT.md) records implementation decisions and test results.

@@ -1,5 +1,6 @@
 """Minesweeper gameplay and player-visible cell snapshots."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import Enum, auto
 from random import Random
@@ -47,7 +48,9 @@ class Game:
         self._state = GameState.READY
 
     @classmethod
-    def from_layout(cls, board: Board, first_click: Position) -> "Game":
+    def from_layout(
+        cls, board: Board, first_click: Position, *, initial_flags: Iterable[Position] = (),
+    ) -> "Game":
         """Start a fresh game on a fixed layout with its specified safe cell open."""
         board.config.validate_position(first_click)
         if first_click in board.mines:
@@ -55,6 +58,10 @@ class Game:
         game = cls(board.config)
         game._board = board
         game._state = GameState.ACTIVE
+        for position in initial_flags:
+            if position == first_click:
+                raise ValueError("The starting cell cannot be flagged.")
+            game.flag(position)
         game.reveal(first_click)
         return game
 

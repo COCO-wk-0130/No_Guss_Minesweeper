@@ -12,7 +12,7 @@ from statistics import fmean
 from time import perf_counter
 
 from benchmarks.phase_02 import CONFIGURATIONS, SEEDS
-from minesweeper import Board, BoardConfig, Game, GameState, Position
+from minesweeper import Board, BoardConfig, CellState, Game, GameState, Position
 from minesweeper.generation_diagnostics import CORRECTNESS_FAILURES, AmbiguityClass, RejectionReason
 from minesweeper.generator import AcceptedBoard, CandidateRecord, GenerationOptions, GenerationResult, generate
 from minesweeper.solution_trace import verify_trace
@@ -38,12 +38,15 @@ def audit_board(
 ) -> None:
     """Reconstruct the seeded layout and exercise the returned, disposable player game."""
     layout = Board.generate(config, first_click, Random(accepted.candidate_seed))
-    expected_start = Game.from_layout(layout, first_click)
+    expected_start = Game.from_layout(layout, first_click, initial_flags=accepted.initial_flags)
     if view_from_game(accepted.game) != view_from_game(expected_start):
         raise ValueError("The returned game does not match the seeded starting view.")
-    verify_trace(layout, first_click, accepted.trace, options.capability, limits=options.solver_limits)
+    verify_trace(layout, first_click, accepted.trace, options.capability, limits=options.verification_limits,
+                 initial_flags=accepted.initial_flags)
     for batch in accepted.trace:
         for cell in sorted({cell for deduction in batch for cell in deduction.safe_cells}):
+            if accepted.game.cell_at(cell).state is CellState.FLAGGED:
+                accepted.game.unflag(cell)
             accepted.game.reveal(cell)
     if accepted.game.state is not GameState.WON:
         raise ValueError("The trace did not win on the returned player game.")
@@ -191,7 +194,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--core-only", action="store_true")
     args = parser.parse_args(argv)
     try:
-        options = GenerationOptions(max_attempts=args.max_attempts, detailed_diagnostics=not args.core_only)
+        options = GenerationOptions(max_attempts=args.max_attempts, max_seconds=None,
+                                    detailed_diagnostics=not args.core_only)
     except ValueError as error:
         parser.error(str(error))
 
