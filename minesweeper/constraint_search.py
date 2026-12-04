@@ -6,7 +6,7 @@ from time import perf_counter
 
 from .board import Position
 from .constraints import Constraint
-from .solver_limits import LimitReached, WorkBudget
+from .solver_limits import LimitKind, LimitReached, WorkBudget
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,6 +86,7 @@ class ComponentResult:
     assignments_examined: int
     elapsed_seconds: float = field(compare=False)
     limit: str | None = None
+    limit_kind: LimitKind | None = None
 
     @property
     def completed(self) -> bool:
@@ -99,7 +100,7 @@ def search_component(component: Component, budget: WorkBudget) -> ComponentResul
     size = len(component.variables)
     if size > budget.limits.max_component_size:
         return ComponentResult(component, None, 0, 0, perf_counter() - started,
-                               "Component size limit reached.")
+                               "Component size limit reached.", LimitKind.WORK)
 
     indexes = {cell: index for index, cell in enumerate(component.variables)}
     members = [tuple(indexes[cell] for cell in item.variables) for item in component.constraints]
@@ -177,7 +178,7 @@ def search_component(component: Component, budget: WorkBudget) -> ComponentResul
             assignments += 1
     except LimitReached as error:
         return ComponentResult(component, None, budget.search_nodes - first_node, assignments,
-                               perf_counter() - started, str(error))
+                               perf_counter() - started, str(error), error.kind)
 
     proof = ComponentProof(component, tuple(layers[count] for count in sorted(layers)))
     return ComponentResult(component, proof, budget.search_nodes - first_node, assignments,

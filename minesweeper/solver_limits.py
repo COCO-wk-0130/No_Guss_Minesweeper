@@ -1,6 +1,7 @@
 """Deterministic work budgets and an optional deadline for solver runs."""
 
 from dataclasses import dataclass
+from enum import Enum, auto
 from math import isfinite
 from time import perf_counter
 
@@ -25,8 +26,17 @@ class SolverLimits:
             raise ValueError("max_seconds must be finite and nonnegative")
 
 
+class LimitKind(Enum):
+    WORK = auto()
+    TIMEOUT = auto()
+
+
 class LimitReached(RuntimeError):
     """An evaluation stopped before completing its proof."""
+
+    def __init__(self, message: str, kind: LimitKind = LimitKind.WORK) -> None:
+        super().__init__(message)
+        self.kind = kind
 
 
 class WorkBudget:
@@ -38,7 +48,7 @@ class WorkBudget:
 
     def check_time(self) -> None:
         if self.deadline is not None and perf_counter() >= self.deadline:
-            raise LimitReached("Solver time limit reached.")
+            raise LimitReached("Solver time limit reached.", LimitKind.TIMEOUT)
 
     def visit_node(self) -> None:
         self.check_time()

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from .board import Position
 from .constraint_search import ComponentProof, ComponentResult
 from .constraints import ConstraintConflict
-from .solver_limits import LimitReached, WorkBudget
+from .solver_limits import LimitKind, LimitReached, WorkBudget
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,7 +49,8 @@ def reconcile(
     components = []
     for result in results:
         if result.proof is None:
-            raise LimitReached(result.limit or "Component search did not complete.")
+            raise LimitReached(result.limit or "Component search did not complete.",
+                               result.limit_kind or LimitKind.WORK)
         if not result.proof.by_count:
             raise ConstraintConflict("A frontier component has no feasible assignments.")
         components.append(result.proof)

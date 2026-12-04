@@ -7,7 +7,7 @@ from .constraint_search import ComponentProof, ComponentResult, search_component
 from .constraints import Constraint, ConstraintConflict, constraints_from_view
 from .global_constraints import GlobalProof, reconcile
 from .solver import Deduction, DeductionResult, DeductionTechnique, SolverView, _check_deductions, deduce
-from .solver_limits import LimitReached, SolverLimits, WorkBudget
+from .solver_limits import LimitKind, LimitReached, SolverLimits, WorkBudget
 from .subset import derive_subsets
 
 
@@ -24,6 +24,8 @@ class RoundAnalysis:
     components: tuple[ComponentResult, ...] = ()
     limit: str | None = None
     ambiguous: bool = False
+    ambiguity_proof: GlobalProof | None = None
+    limit_kind: LimitKind | None = None
 
 
 def _subset_deductions(derived: tuple[Constraint, ...]) -> tuple[Deduction, ...]:
@@ -80,8 +82,8 @@ def _analyze_round(view: SolverView, capability: SolverCapability, budget: WorkB
 
         try:
             subset = _subset_deductions(derive_subsets(constraints, budget))
-        except LimitReached:
-            if capability is SolverCapability.SUBSET:
+        except LimitReached as error:
+            if capability is SolverCapability.SUBSET or error.kind is LimitKind.TIMEOUT:
                 raise
             # Exhaustive search can still prove facts from the original equations.
             subset = ()
@@ -101,7 +103,7 @@ def _analyze_round(view: SolverView, capability: SolverCapability, budget: WorkB
 
         for item in evaluated:
             if item.limit is not None:
-                raise LimitReached(item.limit)
+                raise LimitReached(item.limit, item.limit_kind or LimitKind.WORK)
         if capability is SolverCapability.CSP:
             return RoundAnalysis(components=evaluated)
 
@@ -111,7 +113,8 @@ def _analyze_round(view: SolverView, capability: SolverCapability, budget: WorkB
         safe, mines = proof.forced_cells()
         budget.check_time()
         if not (safe or mines):
-            return RoundAnalysis(components=evaluated, ambiguous=bool(unresolved))
+            return RoundAnalysis(components=evaluated, ambiguous=bool(unresolved),
+                                 ambiguity_proof=proof if unresolved else None)
         global_deduction = Deduction(
             DeductionTechnique.GLOBAL, None, None, tuple(sorted(view.confirmed_mines)),
             tuple(sorted(unresolved)), remaining, safe, mines,
@@ -121,4 +124,4 @@ def _analyze_round(view: SolverView, capability: SolverCapability, budget: WorkB
     except ConstraintConflict as error:
         return RoundAnalysis(DeductionResult(contradiction=str(error)), evaluated)
     except LimitReached as error:
-        return RoundAnalysis(components=evaluated, limit=str(error))
+        return RoundAnalysis(components=evaluated, limit=str(error), limit_kind=error.kind)

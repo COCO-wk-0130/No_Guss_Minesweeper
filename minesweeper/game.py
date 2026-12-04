@@ -46,6 +46,18 @@ class Game:
         self._revealed: set[Position] = set()
         self._state = GameState.READY
 
+    @classmethod
+    def from_layout(cls, board: Board, first_click: Position) -> "Game":
+        """Start a fresh game on a fixed layout with its specified safe cell open."""
+        board.config.validate_position(first_click)
+        if first_click in board.mines:
+            raise ValueError("The starting cell must be safe.")
+        game = cls(board.config)
+        game._board = board
+        game._state = GameState.ACTIVE
+        game.reveal(first_click)
+        return game
+
     @property
     def config(self) -> BoardConfig:
         return self._config

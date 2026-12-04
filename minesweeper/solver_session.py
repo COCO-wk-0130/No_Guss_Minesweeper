@@ -8,8 +8,9 @@ from .advanced_solver import SolverCapability, _analyze_round
 from .board import Position
 from .constraint_search import ComponentResult
 from .game import CellState, Game, GameState
+from .global_constraints import GlobalProof
 from .solver import Deduction, SolverView, deduce
-from .solver_limits import SolverLimits, WorkBudget
+from .solver_limits import LimitKind, SolverLimits, WorkBudget
 
 
 class SolverStatus(Enum):
@@ -29,6 +30,8 @@ class SolverResult:
     contradiction: str | None = None
     component_results: tuple[ComponentResult, ...] = ()
     limit: str | None = None
+    ambiguity_proof: GlobalProof | None = None
+    limit_kind: LimitKind | None = None
 
     @property
     def deductions(self) -> tuple[Deduction, ...]:
@@ -71,9 +74,10 @@ def solve(
     components: list[ComponentResult] = []
 
     def finish(status: SolverStatus, *, contradiction: str | None = None,
-               limit: str | None = None) -> SolverResult:
+               limit: str | None = None, limit_kind: LimitKind | None = None,
+               ambiguity_proof: GlobalProof | None = None) -> SolverResult:
         return SolverResult(status, tuple(rounds), frozenset(confirmed), contradiction,
-                            tuple(components), limit)
+                            tuple(components), limit, ambiguity_proof, limit_kind)
 
     while game.state is not GameState.LOST:
         view = view_from_game(game, confirmed)
@@ -89,9 +93,10 @@ def solve(
         if result.contradiction is not None:
             return finish(SolverStatus.INCONSISTENT, contradiction=result.contradiction)
         if analysis.limit is not None:
-            return finish(SolverStatus.LIMIT_REACHED, limit=analysis.limit)
+            return finish(SolverStatus.LIMIT_REACHED, limit=analysis.limit, limit_kind=analysis.limit_kind)
         if not result.deductions:
-            return finish(SolverStatus.AMBIGUOUS if analysis.ambiguous else SolverStatus.STALLED)
+            return finish(SolverStatus.AMBIGUOUS if analysis.ambiguous else SolverStatus.STALLED,
+                          ambiguity_proof=analysis.ambiguity_proof)
 
         rounds.append(result.deductions)
         confirmed.update(result.mine_cells)
