@@ -191,9 +191,20 @@ def present_hint(view: SolverView, hint: VerifiedHint, level: HintLevel) -> Hint
 
     answer = level is HintLevel.ANSWER
     paragraphs = []
+    compact = len(hint.steps) > 3
     for index, record in enumerate(hint.steps, 1):
-        paragraph = f"{technique_for(record).name}. {_explain(record, answer)}"
-        if answer and index < len(hint.steps):
+        technique = technique_for(record)
+        prerequisite = index < len(hint.steps)
+        if compact and prerequisite and technique is SolverCapability.BASIC:
+            assert record.source is not None and record.remaining_mines is not None
+            paragraph = (f"BASIC. Clue {record.clue} at {_coordinate(record.source)} still needs "
+                         f"{_count(record.remaining_mines, 'mine')} in its "
+                         f"{_count(len(record.unresolved), 'unresolved neighbor')}.")
+            if answer and record.confirmed_mines:
+                paragraph += f" This accounts for the mines at {_coordinates(record.confirmed_mines)}."
+        else:
+            paragraph = f"{technique.name}. {_explain(record, answer)}"
+        if answer and prerequisite:
             paragraph += f" This confirms mines at {_coordinates(record.mine_cells)}."
         paragraphs.append(paragraph)
     if not answer:
@@ -208,5 +219,7 @@ def present_hint(view: SolverView, hint: VerifiedHint, level: HintLevel) -> Hint
         guidance.append("A flagged cell marked ✓ is safe. Remove its flag before revealing it.")
     if mines:
         guidance.append("The × marks confirmed mines.")
+    if mines and not safe and mines <= view.flags:
+        guidance.append("This confirms an existing flag. The search found no new move to show.")
     return HintPresentation(level, "\n\n".join((" ".join(guidance), *paragraphs)), frozenset(clues),
                             frozenset(area), safe, mines)

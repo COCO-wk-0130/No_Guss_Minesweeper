@@ -32,7 +32,7 @@ class HintOptions:
     inference: SolverLimits = SolverLimits(max_seconds=0.30)
     verification: SolverLimits = SolverLimits(max_seconds=0.15)
     flags: SolverLimits = SolverLimits(max_seconds=0.025, max_search_nodes=4_000, max_global_work=8_000)
-    max_mine_steps: int = 4
+    max_mine_steps: int = 4  # Prerequisite rounds, with up to four compatible BASIC proofs per round.
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "capability", SolverCapability(self.capability))
@@ -72,6 +72,7 @@ class HintResult:
     elapsed_seconds: float = 0.0
     contradictory_flags: bool | None = None
     proven_ambiguity: bool = False
+    flag_audit_limited: bool = False
 
 
 def _visible_only(view: SolverView) -> SolverView:
@@ -141,6 +142,35 @@ def _select(view: SolverView, deductions: tuple[Deduction, ...]) -> Deduction:
     ))
 
 
+def _prerequisite_batch(record: Deduction, deductions: tuple[Deduction, ...]) -> tuple[Deduction, ...]:
+    """Group disjoint BASIC equations whose premises stay valid in sequence."""
+    if record.technique is not DeductionTechnique.GUARANTEED_MINES:
+        return (record,)
+    selected = [record]
+    claimed = set(record.mine_cells)
+    for candidate in sorted(deductions, key=lambda item: (-len(item.mine_cells), item.source or (0, 0))):
+        if (candidate.technique is DeductionTechnique.GUARANTEED_MINES
+                and candidate.mine_cells == candidate.unresolved and claimed.isdisjoint(candidate.mine_cells)):
+            selected.append(candidate)
+            claimed.update(candidate.mine_cells)
+            if len(selected) == 4:
+                break
+    return tuple(selected)
+
+
+def _explanation_steps(steps: list[Deduction]) -> tuple[Deduction, ...]:
+    """Keep the transitive clue premises when the whole explanation uses BASIC."""
+    if any(technique_for(step) is not SolverCapability.BASIC for step in steps):
+        return tuple(steps)
+    required = set(steps[-1].confirmed_mines)
+    selected = [steps[-1]]
+    for step in reversed(steps[:-1]):
+        if required.intersection(step.mine_cells):
+            selected.append(step)
+            required.update(step.confirmed_mines)
+    return tuple(reversed(selected))
+
+
 def _with_cancellation(limits: SolverLimits, cancelled: Callable[[], bool] | None) -> SolverLimits:
     if cancelled is None:
         return limits
@@ -159,6 +189,7 @@ def find_hint(
     started = clock()
     inference = verification = flag_time = 0.0
     flag_conflict = None
+    flag_audit_limited = False
     ambiguous = False
     steps: list[Deduction] = []
     record = None
@@ -166,7 +197,7 @@ def find_hint(
     def finish(status: HintStatus, detail: str = "", hint: VerifiedHint | None = None) -> HintResult:
         proven_ambiguity = ambiguous and status in (HintStatus.PROVEN_AMBIGUITY, HintStatus.CONTRADICTORY_ASSUMPTIONS)
         return HintResult(status, hint, detail, inference, verification, flag_time,
-                          clock() - started, flag_conflict, proven_ambiguity)
+                          clock() - started, flag_conflict, proven_ambiguity, flag_audit_limited)
 
     budget = WorkBudget(_with_cancellation(options.inference, cancelled))
     verification_limits = _with_cancellation(options.verification, cancelled)
@@ -213,9 +244,20 @@ def find_hint(
                     ambiguous = True
                 else:
                     assert record is not None
-                    current = _verify_step(checker, current, record, options.capability)
-                    steps.append(record)
+                    actionable = bool(record.safe_cells or set(record.mine_cells) - view.flags)
+                    batch = ((record,) if actionable or index == options.max_mine_steps
+                             else _prerequisite_batch(record, round_result.result.deductions))
+                    _, mined = checker.verify_batch(current, batch, options.capability)
+                    checker.budget.check_time()
+                    if mined:
+                        current = replace(current, confirmed_mines=current.confirmed_mines | mined)
+                    steps.extend(batch)
                 checker.budget.check_time()
+            except LimitReached:
+                if not steps:
+                    raise
+                steps = steps[:1]
+                break
             finally:
                 verification += clock() - now
             if (ambiguous or record.safe_cells
@@ -224,20 +266,20 @@ def find_hint(
 
         if steps and view.flags.intersection(steps[-1].safe_cells):
             flag_conflict = True
-            return finish(HintStatus.PROVEN_INCORRECT_FLAG, hint=VerifiedHint(tuple(steps)))
+            return finish(HintStatus.PROVEN_INCORRECT_FLAG, hint=VerifiedHint(_explanation_steps(steps)))
         if view.flags:
             now = clock()
             try:
                 flag_conflict = ProofChecker(_with_cancellation(options.flags, cancelled)).flags_contradict(view)
             except LimitReached:
-                pass
+                flag_audit_limited = True
             finally:
                 flag_time = clock() - now
         check_cancellation(cancelled)
         if flag_conflict:
             return finish(HintStatus.CONTRADICTORY_ASSUMPTIONS)
         if steps:
-            return finish(HintStatus.HINT_AVAILABLE, hint=VerifiedHint(tuple(steps)))
+            return finish(HintStatus.HINT_AVAILABLE, hint=VerifiedHint(_explanation_steps(steps)))
         return finish(HintStatus.PROVEN_AMBIGUITY if ambiguous else HintStatus.NO_SUPPORTED_DEDUCTION)
     except CancellationRequested:
         return finish(HintStatus.CANCELLED)

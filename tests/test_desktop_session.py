@@ -198,7 +198,9 @@ def test_stale_replies_cannot_publish_after_cancel_new_game_or_shutdown():
     session.new_game()
     session.reveal((0, 0))
     assert worker.requests[-1].request_id > cancelled_id
+    worker.messages += [GenerationFinished(cancelled_id, error="Delayed error")]
     assert not session.poll() and session.state is AppState.GENERATING and not session.verified
+    assert session.status.startswith("Verifying")
     finish_request(worker)
     session.close()
     assert worker.closed and not session.poll() and not session.verified

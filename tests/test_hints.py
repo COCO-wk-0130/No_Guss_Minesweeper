@@ -9,7 +9,7 @@ from minesweeper.hint_presentation import HintLevel, present_hint
 from minesweeper.hints import HintOptions, HintStatus, find_hint, verify_hint
 from minesweeper.proof_checker import ProofError
 from minesweeper.solver import DeductionResult, SolverView, deduce
-from minesweeper.solver_limits import SolverLimits
+from minesweeper.solver_limits import LimitReached, SolverLimits
 from minesweeper.solver_session import SolverStatus, solve, view_from_game
 
 
@@ -124,6 +124,46 @@ def test_direct_basic_safe_hint():
     assert result.hint.deduction.safe_cells == ((0, 2),)
     assert "0 mines" in present_hint(view, result.hint, HintLevel.EXPLAIN).text
     audit(view, result)
+
+
+def test_batched_confirmations_unlock_a_safe_cell_and_trim_unrelated_clues():
+    game = line(8, [1, 5], 0, flags=[1, 5], reveals=[7, 4])
+    view = view_from_game(game)
+    result = find_hint(view, HintOptions(max_mine_steps=1))
+    assert result.status is HintStatus.HINT_AVAILABLE
+    assert result.hint.deduction.safe_cells == ((0, 3),)
+    assert [step.mine_cells for step in result.hint.steps] == [((0, 5),), ()]
+    audit(view, result)
+    assert view_from_game(game) == view
+
+
+def test_prerequisite_verification_limit_returns_a_checked_flag_confirmation(monkeypatch):
+    from minesweeper.proof_checker import ProofChecker
+
+    game = line(8, [1, 5], 0, flags=[1, 5], reveals=[7, 4])
+    view = view_from_game(game)
+    original = ProofChecker.verify_batch
+
+    def limited(self, current, batch, capability):
+        if any(step.safe_cells for step in batch):
+            raise LimitReached("Verification budget exhausted.")
+        return original(self, current, batch, capability)
+
+    with monkeypatch.context() as scoped:
+        scoped.setattr(ProofChecker, "verify_batch", limited)
+        result = find_hint(view)
+    assert result.status is HintStatus.HINT_AVAILABLE
+    assert len(result.hint.steps) == 1 and result.hint.deduction.mine_cells
+    assert not result.hint.deduction.safe_cells
+    assert "confirms an existing flag" in present_hint(view, result.hint, HintLevel.ANSWER).text
+    audit(view, result)
+
+
+def test_bounded_flag_audit_reports_unresolved_assumptions():
+    view = view_from_game(line(3, [0], 1, flags=[0]))
+    result = find_hint(view, HintOptions(flags=SolverLimits(max_seconds=0)))
+    assert result.status is HintStatus.PROVEN_AMBIGUITY
+    assert result.proven_ambiguity and result.contradictory_flags is None and result.flag_audit_limited
 
 
 def test_multiple_choices_and_deterministic_concise_selection():

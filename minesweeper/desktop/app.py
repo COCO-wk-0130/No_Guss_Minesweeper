@@ -15,6 +15,11 @@ from .theme import apply_theme
 from .worker import GenerationWorker
 
 
+_HINT_POLL_MS = 8
+_GENERATION_POLL_MS = 15
+_IDLE_POLL_MS = 250
+
+
 class Application:
     def __init__(
         self, root: tk.Tk, settings: Settings = Settings(), *,
@@ -233,18 +238,22 @@ class Application:
             self._refresh()
 
     def _reveal(self, cell) -> None:
+        was_generating = self.session.state is AppState.GENERATING
         changed = self.session.reveal(cell)
         if changed and self.session.state is AppState.LOST:
             self._redraw()
         elif changed:
             self.board.draw_cells(self.session.game, changed)
         self._refresh()
-        if self.session.state is AppState.GENERATING:
+        if not was_generating and self.session.state is AppState.GENERATING:
             self._schedule_dispatch()
 
     def _schedule_dispatch(self) -> None:
         if self._desktop_worker is not None and self._dispatch_job is None:
             self._dispatch_job = self.root.after_idle(self._dispatch)
+        if self._poll_job is not None:
+            self.root.after_cancel(self._poll_job)
+        self._poll_job = self.root.after(self._poll_interval(), self._tick)
 
     def _dispatch(self) -> None:
         self._dispatch_job = None
@@ -365,12 +374,20 @@ class Application:
                 self.stats_label.grid_remove()
 
     def _tick(self) -> None:
+        self._poll_job = None
         if self._closing:
             return
         if self.session.poll():
             self._redraw()
         self._refresh()
-        self._poll_job = self.root.after(25, self._tick)
+        self._poll_job = self.root.after(self._poll_interval(), self._tick)
+
+    def _poll_interval(self) -> int:
+        if self.session.hints.pending is not None:
+            return _HINT_POLL_MS
+        if self.session.state is AppState.GENERATING:
+            return _GENERATION_POLL_MS
+        return _IDLE_POLL_MS
 
     def close(self) -> None:
         if self._closing:

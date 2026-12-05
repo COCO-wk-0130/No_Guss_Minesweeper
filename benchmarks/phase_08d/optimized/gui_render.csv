@@ -1,0 +1,97 @@
+trial,configuration,operation,milliseconds
+0,small,initial board,7.2940999999673295
+0,small,full redraw,0.06079999991470686
+0,small,single update,0.3811000000268905
+0,small,whole-board flood render,2.2711000000299464
+0,medium,initial board,20.887200000061057
+0,medium,full redraw,0.16680000010182994
+0,medium,single update,0.28050000003077
+0,medium,whole-board flood render,6.733699999927012
+0,large,initial board,37.32239999999365
+0,large,full redraw,0.29060000008485076
+0,large,single update,0.2646000000368076
+0,large,whole-board flood render,12.333000000012362
+0,custom_36x50,theme,36.946499999999105
+0,custom_36x50,resize,2.556900000058704
+0,custom_36x50,restart,1.352200000042103
+0,custom_36x50,new_game,5.832899999973051
+1,small,initial board,7.151199999952951
+1,small,full redraw,0.0586999999541149
+1,small,single update,0.1778000000740576
+1,small,whole-board flood render,2.2292000001016277
+1,medium,initial board,19.69209999992927
+1,medium,full redraw,0.1611000000139029
+1,medium,single update,0.20670000003519817
+1,medium,whole-board flood render,6.692300000054274
+1,large,initial board,36.38210000008257
+1,large,full redraw,0.27769999996962724
+1,large,single update,0.3028999999514781
+1,large,whole-board flood render,12.538900000095055
+1,custom_36x50,theme,37.06669999996848
+1,custom_36x50,resize,2.6639000000159285
+1,custom_36x50,restart,1.3989999999921565
+1,custom_36x50,new_game,6.54640000004747
+2,small,initial board,7.360700000049292
+2,small,full redraw,0.0617999999121821
+2,small,single update,0.17800000000534055
+2,small,whole-board flood render,2.8477999999267922
+2,medium,initial board,20.422400000029484
+2,medium,full redraw,0.1674000000093656
+2,medium,single update,0.22339999998166604
+2,medium,whole-board flood render,6.904599999984384
+2,large,initial board,36.07230000000072
+2,large,full redraw,0.29050000000552245
+2,large,single update,0.24780000001101143
+2,large,whole-board flood render,12.907100000006722
+2,custom_36x50,theme,38.55850000002192
+2,custom_36x50,resize,2.4329999999963547
+2,custom_36x50,restart,1.3612000000193802
+2,custom_36x50,new_game,5.769800000052783
+3,small,initial board,7.473500000060085
+3,small,full redraw,0.061099999925318116
+3,small,single update,0.21200000003318564
+3,small,whole-board flood render,2.465400000005502
+3,medium,initial board,20.121899999935522
+3,medium,full redraw,0.16100000004826143
+3,medium,single update,0.23339999995641847
+3,medium,whole-board flood render,6.916499999988446
+3,large,initial board,36.30029999999351
+3,large,full redraw,0.284500000020671
+3,large,single update,0.25479999999333813
+3,large,whole-board flood render,13.292699999965407
+3,custom_36x50,theme,39.30030000003626
+3,custom_36x50,resize,2.6757000000543485
+3,custom_36x50,restart,1.4449999999897045
+3,custom_36x50,new_game,5.962299999964671
+4,small,initial board,7.608200000049692
+4,small,full redraw,0.0837000000046828
+4,small,single update,0.3163000000085958
+4,small,whole-board flood render,2.263700000071367
+4,medium,initial board,20.880600000054983
+4,medium,full redraw,0.1611000000139029
+4,medium,single update,0.22379999995791877
+4,medium,whole-board flood render,7.0128999999496955
+4,large,initial board,37.09620000006453
+4,large,full redraw,0.37290000000211876
+4,large,single update,0.2590000000282089
+4,large,whole-board flood render,13.632800000095813
+4,custom_36x50,theme,39.74170000003596
+4,custom_36x50,resize,2.8399000000263186
+4,custom_36x50,restart,1.4032999999926687
+4,custom_36x50,new_game,6.383400000004258
+5,small,initial board,8.342800000036732
+5,small,full redraw,0.0647000000526532
+5,small,single update,0.21939999999176507
+5,small,whole-board flood render,2.4068000000170287
+5,medium,initial board,21.118599999908838
+5,medium,full redraw,0.15910000001895241
+5,medium,single update,0.26439999999183783
+5,medium,whole-board flood render,6.694499999980508
+5,large,initial board,36.62020000001576
+5,large,full redraw,0.27949999991960794
+5,large,single update,0.2615000000787404
+5,large,whole-board flood render,13.58780000009574
+5,custom_36x50,theme,38.80590000005668
+5,custom_36x50,resize,2.970200000049772
+5,custom_36x50,restart,1.4098000000331012
+5,custom_36x50,new_game,6.383900000059839

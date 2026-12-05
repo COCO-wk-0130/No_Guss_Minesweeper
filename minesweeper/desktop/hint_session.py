@@ -116,6 +116,12 @@ class HintSession:
             self.message = _MESSAGES[self.status]
             if verified and reply.result.proven_ambiguity:
                 self.message += " A complete check found no guaranteed move on this verified board. This is unexpected."
+            self.message += self._flag_audit_note(reply)
+
+    @staticmethod
+    def _flag_audit_note(reply: HintFinished) -> str:
+        return (" The flag consistency check reached its limit."
+                if reply.result.flag_audit_limited else "")
 
     def advance(self) -> bool:
         if self.presentation is None or self.presentation.level is HintLevel.ANSWER:
@@ -127,7 +133,7 @@ class HintSession:
         assert self._visible is not None and self._finish is not None and self._finish.result.hint is not None
         hint = self._finish.result.hint
         self.presentation = present_hint(self._visible.view, hint, level)
-        self.message = self.presentation.text
+        self.message = self.presentation.text + self._flag_audit_note(self._finish)
         self._highest = max(self._highest, level.value)
         self._answers += int(level is HintLevel.ANSWER)
         if level >= HintLevel.EXPLAIN:

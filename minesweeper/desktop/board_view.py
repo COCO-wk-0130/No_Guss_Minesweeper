@@ -9,6 +9,9 @@ from ..hint_presentation import HintPresentation
 from .theme import Palette
 
 
+_COVERED = Cell(CellState.HIDDEN)
+
+
 def board_position(x: float, y: float, origin: tuple[int, int], step: int, config: BoardConfig) -> Position | None:
     column, row = int((x - origin[0]) // step), int((y - origin[1]) // step)
     if 0 <= row < config.rows and 0 <= column < config.columns:
@@ -53,6 +56,8 @@ class BoardView(ttk.Frame):
         self._config: BoardConfig | None = None
         self._palette: Palette | None = None
         self._items: dict[Position, tuple[int, int, int]] = {}
+        self._painted: dict[Position, Cell] = {}
+        self._hint_geometry: tuple[frozenset[Position], ...] | None = None
         self._selected = (0, 0)
         self._cursor: int | None = None
         self._enabled = True
@@ -159,6 +164,8 @@ class BoardView(ttk.Frame):
     def _create_grid(self, config: BoardConfig, step: int) -> None:
         self.canvas.delete("all")
         self._items.clear()
+        self._painted.clear()
+        self._hint_geometry = None
         self._config, self._step = config, step
         self._selected = (0, 0)
         self._cursor = None
@@ -167,30 +174,52 @@ class BoardView(ttk.Frame):
         self._hint_font.configure(size=-max(10, round(step * 0.34)))
         self._recenter()
         gap = max(1, round(self._scale))
+        palette = self._palette
+        assert palette is not None
         for cell in config.positions():
             x, y = self._anchor(cell)
-            tile = self.canvas.create_rectangle(x + gap, y + gap, x + step - gap, y + step - gap, tags="cells")
-            edge = self.canvas.create_line(x + 2 * gap, y + 2 * gap, x + step - 2 * gap, y + 2 * gap, tags="cells")
-            glyph = self.canvas.create_text(x + step / 2, y + step / 2, tags="cells")
+            tile = self.canvas.create_rectangle(x + gap, y + gap, x + step - gap, y + step - gap,
+                                                fill=palette.hidden, outline=palette.border, tags="cells")
+            edge = self.canvas.create_line(x + 2 * gap, y + 2 * gap, x + step - 2 * gap, y + 2 * gap,
+                                          fill=palette.raised, tags="cells")
+            glyph = self.canvas.create_text(x + step / 2, y + step / 2, fill=palette.text,
+                                            font=self._symbol_font, tags="cells")
             self._items[cell] = tile, edge, glyph
-        self._cursor = self.canvas.create_rectangle(0, 0, 0, 0, width=max(2, round(2 * self._scale)), state="hidden")
+            self._painted[cell] = _COVERED
+        self._cursor = self.canvas.create_rectangle(0, 0, 0, 0, width=max(2, round(2 * self._scale)),
+                                                    outline=palette.accent, state="hidden")
         self.canvas.xview_moveto(0)
         self.canvas.yview_moveto(0)
 
     def show(self, game: Game, palette: Palette, cell_size: int) -> None:
-        self._palette = palette
-        self.canvas.configure(background=palette.board, highlightbackground=palette.border,
-                              highlightcolor=palette.accent)
+        if self._palette != palette:
+            self._palette = palette
+            self._painted.clear()
+            self.show_hint(None)
+            self.canvas.configure(background=palette.board, highlightbackground=palette.border,
+                                  highlightcolor=palette.accent)
+            if self._cursor is not None:
+                self.canvas.itemconfigure(self._cursor, outline=palette.accent)
         step = round(cell_size * self._scale)
         if self._config != game.config or self._step != step:
             self._create_grid(game.config, step)
-        self.canvas.itemconfigure(self._cursor, outline=palette.accent)
         self.draw_cells(game, game.config.positions())
 
     def show_hint(self, hint: HintPresentation | None, *, focus: bool = False) -> None:
-        self.canvas.delete("hint")
         if hint is None:
+            if self._hint_geometry is not None:
+                self.canvas.delete("hint")
+                self._hint_geometry = None
             return
+        geometry = hint.area, hint.clues, hint.safe, hint.mines
+        if geometry != self._hint_geometry:
+            self.canvas.delete("hint")
+            self._draw_hint(hint)
+            self._hint_geometry = geometry
+        if focus and (cells_to_show := hint.safe | hint.mines or hint.clues or hint.area):
+            self._scroll_to(min(cells_to_show))
+
+    def _draw_hint(self, hint: HintPresentation) -> None:
         palette = self._palette
         assert palette is not None
         targets = hint.safe | hint.mines
@@ -211,20 +240,21 @@ class BoardView(ttk.Frame):
                     self.canvas.create_text(right - 1, y + margin, text=symbol, anchor="ne", fill=color,
                                             font=self._hint_font, tags=("hint", tag))
         self.canvas.tag_raise(self._cursor)
-        if focus and (cells_to_show := targets or hint.clues or hint.area):
-            self._scroll_to(min(cells_to_show))
 
     def draw_cells(self, game: Game, positions) -> None:
         palette = self._palette
         assert palette is not None
         for position in positions:
-            tile, edge, glyph = self._items[position]
             cell = game.display_cell_at(position)
+            if cell == self._painted.get(position):
+                continue
+            tile, edge, glyph = self._items[position]
             fill, text, color, raised = cell_visual(cell, palette)
             self.canvas.itemconfigure(tile, fill=fill, outline=palette.border if raised else palette.board)
             self.canvas.itemconfigure(edge, fill=palette.raised, state="normal" if raised else "hidden")
             self.canvas.itemconfigure(glyph, text=text, fill=color,
                                       font=self._clue_font if cell.state is CellState.REVEALED else self._symbol_font)
+            self._painted[position] = cell
 
     def set_enabled(self, enabled: bool, *, waiting: bool = False) -> None:
         if self._enabled != enabled or self._waiting != waiting:

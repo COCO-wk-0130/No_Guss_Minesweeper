@@ -51,3 +51,20 @@ The scripted column records mapped Tk exercise on Windows with Python 3.15.0 and
 | Close with a hint pending | Close the window while a worker is calculating a hint. | Pass. Scripted mapped window close signaled cancellation and the worker exited. | Pending |
 
 Fixture coordinates above use one-based row and column numbering. The test suite constructs fixed layouts for the scripted BASIC, SUBSET, and CSP examples. Physical display scaling and all human hint checks remain pending.
+
+## Phase 8D responsiveness and hint checks
+
+Mapped Windows runs used a 2560 × 1440 desktop at approximately 96 DPI. The recorded trials and acceptance tests drove the mapped Tk application using scripted inputs.
+
+| Check | Scripted result | Human result |
+| --- | --- | --- |
+| Small, Medium and Large | Verified ANY starts mapped and opened the requested first cell. Large NORMAL, HARD and EXPERT accepted, and Large EASY showed an attempt-limit message on the fixed workload. | Pending |
+| Generation cancel and retry | Cancel before idle dispatch left the board covered and allowed a verified retry. Live cancellation kept the board covered, and repeated narrow-board failures returned to the ready state. | Pending |
+| Three hint levels and new actions | BASIC, SUBSET, CSP and GLOBAL exercised. The same proof persisted through all levels, and highlight/explain reused Canvas items when geometry matched. Answer marks appeared at the last level. | Pending |
+| Flag feedback | Mapped checks distinguished existing-flag confirmation, an individually proved incorrect flag and a collective clash. The collective message had no answer marks. | Pending |
+| Traditional ambiguity | The one-mine custom board reported no guaranteed move and displayed no answer marks. | Pending |
+| Restart and new game | Restart preserved the opening and original layout. Restart and New Game cleared earlier hint and loss marks. | Pending |
+| Theme, keyboard, resize and scrolling | Light and dark overlays repainted, H and Escape worked, and mapped Large and custom boards exercised resize and scrolling. A test changed Tk scaling inside the interpreter. | Pending |
+| Close during active work | Measured live generation close and worker exit. Controlled Tk tests closed the window during hint inference and independent verification and confirmed cooperative worker exit. | Pending |
+
+Physical OS scaling, human readability and perceived input responsiveness remain pending. [Phase 8D report](PHASE_08D_GUI_OPTIMIZATION_REPORT.md)

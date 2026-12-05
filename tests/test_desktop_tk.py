@@ -18,7 +18,8 @@ from minesweeper.desktop.theme import DARK, LIGHT
 from minesweeper.desktop.worker import GenerationWorker
 from minesweeper.difficulty import Difficulty
 from minesweeper.hint_presentation import HintLevel
-from minesweeper.hints import HintStatus, find_hint
+from minesweeper.hints import HintOptions, HintStatus, find_hint
+from minesweeper.proof_checker import ProofChecker
 from minesweeper.solver_session import view_from_game
 
 
@@ -181,6 +182,7 @@ def test_mapped_window_displays_advanced_explanations(tk_root, monkeypatch, tech
         assert app.session.hints.presentation.level is HintLevel.HIGHLIGHT
         app.hint_button.invoke()
         assert technique in app._hint_text.get("1.0", "end")
+        assert app.board.canvas.find_withtag("hint-clue") == clue_items
         assert not app.board.canvas.find_withtag("hint-safe")
         app.hint_button.invoke()
         assert app.session.hints.presentation.level is HintLevel.ANSWER
@@ -250,14 +252,53 @@ def test_mapped_traditional_board_displays_verified_ambiguity(tk_root):
         app.close()
 
 
-def test_mapped_mutation_and_window_close_cancel_live_worker(tk_root, monkeypatch):
+@pytest.mark.parametrize("collective", (False, True))
+def test_mapped_flag_feedback_distinguishes_confirmation_and_collective_conflict(tk_root, monkeypatch, collective):
+    layout = Board(BoardConfig(1, 3, 1), frozenset({(0, 1 if not collective else 0)}))
+    monkeypatch.setattr(Board, "generate", staticmethod(lambda *_: layout))
+    app = Application(tk_root, Settings(config=layout.config, mode=Mode.TRADITIONAL),
+                      hint_options=HintOptions(max_mine_steps=0))
+    try:
+        tk_root.update()
+        click(app, (0, 1) if collective else (0, 0))
+        for cell in (((0, 0), (0, 2)) if collective else ((0, 1),)):
+            click(app, cell, button=3)
+        view = view_from_game(app.session.game)
+        app.hint_button.invoke()
+        wait_for_hint(app)
+        if collective:
+            assert app.session.hints.status is HintStatus.CONTRADICTORY_ASSUMPTIONS
+            assert not app.board.canvas.find_withtag("hint-safe")
+            assert not app.board.canvas.find_withtag("hint-mine")
+        else:
+            app.hint_button.invoke()
+            app.hint_button.invoke()
+            assert "confirms an existing flag" in app._hint_text.get("1.0", "end")
+            assert app.board.canvas.find_withtag("hint-mine") and not app.board.canvas.find_withtag("hint-safe")
+        assert view_from_game(app.session.game) == view
+    finally:
+        app.close()
+
+
+@pytest.mark.parametrize("stage", ("inference", "verification"))
+def test_mapped_mutation_and_window_close_cancel_live_worker(tk_root, monkeypatch, stage):
+    from minesweeper import hints
+
     layout = Board(BoardConfig(1, 5, 1), frozenset({(0, 1)}))
     monkeypatch.setattr(Board, "generate", staticmethod(lambda *_: layout))
     started, stopped, release = Event(), Event(), Event()
 
-    def compute(view, options, *, cancelled):
+    owner, name = ((hints, "_analyze_round") if stage == "inference" else (ProofChecker, "verify_batch"))
+    operation = getattr(owner, name)
+
+    def paused(*args, **kwargs):
         started.set()
         assert release.wait(3)
+        return operation(*args, **kwargs)
+
+    monkeypatch.setattr(owner, name, paused)
+
+    def compute(view, options, *, cancelled):
         result = find_hint(view, options, cancelled=cancelled)
         assert result.status is HintStatus.CANCELLED
         stopped.set()
@@ -292,4 +333,55 @@ def test_mapped_mutation_and_window_close_cancel_live_worker(tk_root, monkeypatc
                 assert not app.board.canvas.find_withtag("hint")
     finally:
         release.set()
+        app.close()
+
+
+def test_mapped_cancel_before_dispatch_leaves_ready_for_retry(tk_root):
+    started = Event()
+    from minesweeper.generator import generate
+
+    def generate_board(*args, **kwargs):
+        started.set()
+        return generate(*args, **kwargs)
+
+    worker = GenerationWorker(generate_board, defer_start=True)
+    app = Application(tk_root, Settings(config=BoardConfig(1, 1, 0), seed=0), worker=worker)
+    try:
+        tk_root.update()
+        app._reveal((0, 0))
+        assert app.session.state is AppState.GENERATING and worker.busy
+        app._cancel()
+        tk_root.update()
+        assert app.session.state is AppState.READY and not app.session.verified
+        assert not started.is_set() and not worker.busy
+        click(app, (0, 0))
+        wait_for_generation(app)
+        assert started.is_set() and app.session.verified
+    finally:
+        app.close()
+
+
+def test_mapped_redraw_replaces_loss_tiles_on_restart_and_new_game(tk_root, monkeypatch):
+    layout = Board(BoardConfig(3, 3, 2), frozenset({(0, 0), (0, 1)}))
+    monkeypatch.setattr(Board, "generate", staticmethod(lambda *_: layout))
+    app = Application(tk_root, Settings(config=layout.config, mode=Mode.TRADITIONAL))
+    try:
+        tk_root.update()
+        canvas = app.board.canvas
+
+        def text(cell):
+            return canvas.itemcget(app.board._items[cell][2], "text")
+
+        click(app, (1, 1))
+        click(app, (2, 0), button=3)
+        click(app, (2, 1), button=3)
+        assert not text((0, 0)) and not text((0, 1)) and text((2, 0)) == "⚑"
+        click(app, (1, 1))
+        assert app.session.state is AppState.LOST
+        assert (text((0, 0)), text((0, 1)), text((2, 0))) == ("✹", "●", "×")
+        app.restart_button.invoke()
+        assert not text((0, 0)) and not text((0, 1)) and text((1, 1)) == "2"
+        app._new_game()
+        assert all(not text(cell) for cell in layout.config.positions())
+    finally:
         app.close()

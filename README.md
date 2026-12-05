@@ -30,6 +30,8 @@ Select **Dismiss Hint** or press Escape to close the panel. Reveals, flag change
 
 Traditional mode can reach a position with no guaranteed move. The hint panel distinguishes that result from a search or verification that reaches its limit. Optional statistics show requests, verified hints, levels viewed, techniques, and local computation time for the current game. [Phase 7 report](reports/PHASE_07_REPORT.md)
 
+When a flag can be proved correct, Hint checks whether that fact helps identify a new action. An answer that only confirms existing flags says so, and a proved safe flag is marked for you to remove. If the separate flag consistency check runs out of work, the panel reports it as unresolved. [Phase 8D report](reports/PHASE_08D_GUI_OPTIMIZATION_REPORT.md)
+
 ## Play in the terminal
 
 Use Python 3.10 or later. From the project root, run the game with the default 9 × 9 board and 10 mines. Gameplay uses only the Python standard library.
