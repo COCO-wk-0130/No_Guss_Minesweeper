@@ -56,6 +56,7 @@ class BoardView(ttk.Frame):
         self._config: BoardConfig | None = None
         self._palette: Palette | None = None
         self._items: dict[Position, tuple[int, int, int]] = {}
+        self._tile_pool: list[tuple[int, int, int]] = []
         self._painted: dict[Position, Cell] = {}
         self._hint_geometry: tuple[frozenset[Position], ...] | None = None
         self._selected = (0, 0)
@@ -162,13 +163,12 @@ class BoardView(ttk.Frame):
         self._show_cursor()
 
     def _create_grid(self, config: BoardConfig, step: int) -> None:
-        self.canvas.delete("all")
+        self.show_hint(None)
+        previous_size = len(self._items)
         self._items.clear()
         self._painted.clear()
-        self._hint_geometry = None
         self._config, self._step = config, step
         self._selected = (0, 0)
-        self._cursor = None
         self._clue_font.configure(size=-max(13, round(step * 0.58)))
         self._symbol_font.configure(size=-max(14, round(step * 0.62)))
         self._hint_font.configure(size=-max(10, round(step * 0.34)))
@@ -176,20 +176,44 @@ class BoardView(ttk.Frame):
         gap = max(1, round(self._scale))
         palette = self._palette
         assert palette is not None
-        for cell in config.positions():
+        tile_style = dict(fill=palette.hidden, outline=palette.border)
+        edge_style = dict(fill=palette.raised)
+        glyph_style = dict(fill=palette.text, font=self._symbol_font)
+        # Reuse native Canvas items across grid sizes. Tk can retain allocations
+        # when thousands of text and shape items are repeatedly deleted and recreated.
+        for index, cell in enumerate(config.positions()):
             x, y = self._anchor(cell)
-            tile = self.canvas.create_rectangle(x + gap, y + gap, x + step - gap, y + step - gap,
-                                                fill=palette.hidden, outline=palette.border, tags="cells")
-            edge = self.canvas.create_line(x + 2 * gap, y + 2 * gap, x + step - 2 * gap, y + 2 * gap,
-                                          fill=palette.raised, tags="cells")
-            glyph = self.canvas.create_text(x + step / 2, y + step / 2, fill=palette.text,
-                                            font=self._symbol_font, tags="cells")
-            self._items[cell] = tile, edge, glyph
+            tile_coords = (x + gap, y + gap, x + step - gap, y + step - gap)
+            edge_coords = (x + 2 * gap, y + 2 * gap, x + step - 2 * gap, y + 2 * gap)
+            glyph_coords = (x + step / 2, y + step / 2)
+            if index < len(self._tile_pool):
+                items = self._tile_pool[index]
+                tile, edge, glyph = items
+                self.canvas.coords(tile, *tile_coords)
+                self.canvas.coords(edge, *edge_coords)
+                self.canvas.coords(glyph, *glyph_coords)
+                self.canvas.itemconfigure(tile, state="normal", **tile_style)
+                self.canvas.itemconfigure(edge, state="normal", **edge_style)
+                self.canvas.itemconfigure(glyph, state="normal", text="", **glyph_style)
+            else:
+                items = (
+                    self.canvas.create_rectangle(*tile_coords, **tile_style, tags="cells"),
+                    self.canvas.create_line(*edge_coords, **edge_style, tags="cells"),
+                    self.canvas.create_text(*glyph_coords, **glyph_style, tags="cells"),
+                )
+                self._tile_pool.append(items)
+            self._items[cell] = items
             self._painted[cell] = _COVERED
-        self._cursor = self.canvas.create_rectangle(0, 0, 0, 0, width=max(2, round(2 * self._scale)),
-                                                    outline=palette.accent, state="hidden")
+        for items in self._tile_pool[len(self._items):previous_size]:
+            for item in items:
+                self.canvas.itemconfigure(item, state="hidden")
+        if self._cursor is None:
+            self._cursor = self.canvas.create_rectangle(0, 0, 0, 0, width=max(2, round(2 * self._scale)),
+                                                        outline=palette.accent, state="hidden")
+        self.canvas.tag_raise(self._cursor)
         self.canvas.xview_moveto(0)
         self.canvas.yview_moveto(0)
+        self._show_cursor()
 
     def show(self, game: Game, palette: Palette, cell_size: int) -> None:
         if self._palette != palette:

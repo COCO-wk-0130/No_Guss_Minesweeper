@@ -74,6 +74,8 @@ Reuse the solver with visible information. Treat player flags as assumptions and
 - Measure total generation time, candidate acceptance rate, solver completion rate and execution time, generation attempts, deductions by technique, maximum component size, difficulty distribution, invalid deductions, and trace-verification failures.
 - Where feasible, independently verify traces and compare advanced deductions with brute-force solutions on small boards. Test thousands of generated boards.
 - Establish the guarantee from deduction soundness and the acceptance rule. Use empirical checks to detect implementation errors and collect baselines before optimizing.
+- Record the 8A baseline, 8B solver and verifier improvements, 8C generation policy, 8D desktop and hint improvements, and 8E release-candidate validation in the [consolidated Phase 8 report](reports/PHASE_08_REPORT.md).
+- Review the `v0.9.0` candidate and the [Phase 8E validation report](reports/PHASE_08E_VALIDATION_REPORT.md) before approving the branch merge or any tag. Complete the human desktop checklist and confirm the intended platform support before public release.
 
 ## Phase 9 — Release
 

@@ -1,0 +1,8 @@
+scope,cycle,traced_retained,traced_peak,working_set,peak_working_set,cache_size,cache_hits,cache_misses,cache_maxsize
+native_theme,0,0,0,72896512,74399744,0,0,0,8
+native_theme,50,0,0,73904128,74399744,0,0,0,8
+native_theme,100,0,0,73981952,74399744,0,0,0,8
+native_theme,150,0,0,73986048,74399744,0,0,0,8
+native_theme,200,0,0,73994240,74399744,0,0,0,8
+native_theme,250,0,0,73994240,74399744,0,0,0,8
+native_theme,300,0,0,73994240,74399744,0,0,0,8

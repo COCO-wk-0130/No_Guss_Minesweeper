@@ -42,11 +42,15 @@ def test_board_coordinates_and_snapshot_glyphs_without_a_display():
 @pytest.fixture
 def tk_root():
     # Collect callbacks left by prior roots before starting another Tcl interpreter.
-    gc.collect()
-    try:
-        root = tk.Tk()
-    except tk.TclError as error:
-        pytest.skip(f"Tcl/Tk graphical environment unavailable: {error}")
+    for attempt in range(3):
+        gc.collect()
+        try:
+            root = tk.Tk()
+            break
+        except tk.TclError as error:
+            scripts = any(name in str(error) for name in ("init.tcl", "tk.tcl", "tcl_findLibrary"))
+            if attempt == 2 or not scripts:
+                pytest.skip(f"Tcl/Tk graphical environment unavailable: {error}")
     yield root
     try:
         if root.winfo_exists():
@@ -383,5 +387,38 @@ def test_mapped_redraw_replaces_loss_tiles_on_restart_and_new_game(tk_root, monk
         assert not text((0, 0)) and not text((0, 1)) and text((1, 1)) == "2"
         app._new_game()
         assert all(not text(cell) for cell in layout.config.positions())
+    finally:
+        app.close()
+
+
+def test_mapped_resize_reuses_canvas_tiles_and_clears_previous_glyphs(tk_root):
+    large = BoardConfig(4, 4, 2)
+    small = BoardConfig(2, 3, 1)
+    app = Application(tk_root, Settings(config=large, mode=Mode.TRADITIONAL))
+    try:
+        tk_root.update()
+        canvas = app.board.canvas
+        items = set(canvas.find_all())
+        click(app, (3, 3), button=3)
+        assert canvas.itemcget(app.board._items[(3, 3)][2], "text") == "⚑"
+
+        app._apply(replace(app.session.settings, config=small, theme=ThemeName.DARK))
+        tk_root.update()
+        assert set(canvas.find_all()) == items
+        active = {item for parts in app.board._items.values() for item in parts}
+        inactive = items - active - {app.board._cursor}
+        assert len(active) == 3 * small.rows * small.columns
+        assert all(canvas.itemcget(item, "state") == "hidden" for item in inactive)
+
+        app._apply(replace(app.session.settings, config=large, cell_size=24))
+        tk_root.update()
+        assert set(canvas.find_all()) == items
+        tile, _, glyph = app.board._items[(3, 3)]
+        assert canvas.itemcget(tile, "state") == "normal" and canvas.itemcget(tile, "fill") == DARK.hidden
+        assert canvas.itemcget(glyph, "text") == ""
+        x, y = app.board._anchor((3, 3))
+        assert canvas.coords(glyph) == [x + app.board._step / 2, y + app.board._step / 2]
+        click(app, (3, 3), button=3)
+        assert canvas.itemcget(glyph, "text") == "⚑"
     finally:
         app.close()

@@ -1,0 +1,8 @@
+scope,cycle,traced_retained,traced_peak,working_set,peak_working_set,cache_size,cache_hits,cache_misses,cache_maxsize
+native_shape,0,0,0,73125888,74539008,0,0,0,8
+native_shape,50,0,0,108417024,108417024,0,0,0,8
+native_shape,100,0,0,140906496,140906496,0,0,0,8
+native_shape,150,0,0,173412352,173412352,0,0,0,8
+native_shape,200,0,0,206262272,206262272,0,0,0,8
+native_shape,250,0,0,239112192,239112192,0,0,0,8
+native_shape,300,0,0,271814656,271814656,0,0,0,8

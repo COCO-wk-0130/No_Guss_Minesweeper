@@ -1,0 +1,20 @@
+{
+  "dependencies": {
+    "Pygments": "2.21.0",
+    "colorama": "0.4.6",
+    "iniconfig": "2.3.1",
+    "packaging": "26.4",
+    "pluggy": "1.7.0",
+    "pytest": "9.2.0"
+  },
+  "python": "3.15.0",
+  "tcl": "9.0.4",
+  "tcl_module": 9.0,
+  "tk": "9.0.4",
+  "cli_verified_win": true,
+  "desktop_verified_generation": true,
+  "desktop_verified_hint": true,
+  "desktop_restart": true,
+  "desktop_cancellation": true,
+  "tests_exit_code": 0
+}

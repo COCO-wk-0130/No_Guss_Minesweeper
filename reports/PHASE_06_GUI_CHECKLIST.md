@@ -68,3 +68,19 @@ Mapped Windows runs used a 2560 × 1440 desktop at approximately 96 DPI. The rec
 | Close during active work | Measured live generation close and worker exit. Controlled Tk tests closed the window during hint inference and independent verification and confirmed cooperative worker exit. | Pending |
 
 Physical OS scaling, human readability and perceived input responsiveness remain pending. [Phase 8D report](PHASE_08D_GUI_OPTIMIZATION_REPORT.md)
+
+## Phase 8E human acceptance checklist
+
+Run from the project root with `python -m minesweeper.desktop`. Record Windows version, Python and Tcl/Tk version, **physical OS scaling**, and the board size, mode, tier, seed and first click for any issue. Use the scripted seed and coordinates in the earlier tables for repeatable failures and hint examples.
+
+| Check | Procedure | Human result |
+| --- | --- | --- |
+| Presets, modes and logical tiers | Start Small, Medium and Large in No-guess ANY, then select an exact tier and confirm its verified badge. Switch to Traditional and confirm the board opens directly and exact-tier selection is disabled. | Pending |
+| Failure, retry and cancellation | Start Large EASY or EXPERT. Watch the attempt status, cancel during a long request and retry. For repeatable failure use a custom 1 × 3 one-mine board with one attempt, click the center, then retry at an end. | Pending |
+| Hint progression and usefulness | Request Highlight, Explain and Show Answer. Check that they discuss the same clues and action. Exercise a new safe reveal, a new mine flag and an existing flag confirmation. Note explanations you cannot follow. | Pending |
+| Incorrect and conflicting flags | Use the Phase 7 BASIC fixture to see a proven safe flag, then remove it manually. Check that a collective contradiction asks you to review flags without selecting one. | Pending |
+| Input, flags, chording and restart | Reveal and flag by mouse and keyboard, chord a numbered clue with the correct flags, and try H and Escape. Restart and confirm the same opening and seed. Start a new game and confirm the board resets. | Pending |
+| Theme, resize and scrolling | Repeat play and hint actions in Light and Dark. Resize the window and scroll a large custom board in both directions. Check that the selected cell and overlays track the viewport. | Pending |
+| Physical Windows scaling | Relaunch at 100%, 125% and 150% OS scaling. Check text, hit targets, keyboard focus, scrollbars and all three hint levels at each setting. | Pending |
+
+Phase 8E scripted testing used mapped Windows sessions on three Python runtimes, including the 30-trial GUI benchmark and controlled lifecycle exercises. The human column records only human testing. [Phase 8E validation](PHASE_08E_VALIDATION_REPORT.md)

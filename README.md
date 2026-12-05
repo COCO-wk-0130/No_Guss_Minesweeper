@@ -100,6 +100,12 @@ Exact requests stop when the requested capability conclusively stalls below GLOB
 
 Uniform placement is the default. For an opt-in EASY experiment, pass `placement_strategy=PlacementStrategy.CLUSTERED_V1` in `GenerationOptions`, using `PlacementStrategy` from `minesweeper.candidate_placement`. In the Large-board holdout it often opened almost all safe cells immediately. The accepted board's `placement_strategy`, `candidate_seed`, configuration, and starting coordinate reproduce its layout through `construct_candidate`. [Phase 8C report](reports/PHASE_08C_GENERATION_OPTIMIZATION_REPORT.md)
 
+## Release candidate validation
+
+Windows 11 runtime checks passed on Python 3.10.21, 3.13.15, and 3.15.0. Each run covered the complete automated suite, the terminal launcher, and the mapped Tk desktop. Human desktop acceptance and other operating system checks are pending. [Phase 8E validation](reports/PHASE_08E_VALIDATION_REPORT.md)
+
+The default five-second, 100-attempt budget completed all 900 ANY holdout requests. Exact difficulty can be harder to generate within that budget. Large EASY accepted 4 of 60 requests, Large EXPERT accepted 45 of 60, and Small HARD accepted 55 of 60. Use ANY for more reliable starts or retry the exact tier with a new candidate sequence. Logical difficulty describes the reasoning required by the solver. Human difficulty ratings remain unvalidated. [Consolidated Phase 8 results](reports/PHASE_08_REPORT.md)
+
 ## Run the tests
 
 Create a virtual environment and install the development requirements from the project root.
