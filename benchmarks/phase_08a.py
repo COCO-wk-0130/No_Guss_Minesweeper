@@ -138,10 +138,11 @@ def solver_rows(*, detailed: bool = False):
             yield row
 
 
-def audit_accepted(sample: Sample, difficulty: Difficulty, result) -> tuple[Board, float]:
+def audit_accepted(sample: Sample, difficulty: Difficulty, result, *, layout: Board | None = None) -> tuple[Board, float]:
     started = perf_counter()
     accepted = result.accepted
-    layout = Board.generate(sample.config, sample.first, Random(accepted.candidate_seed))
+    if layout is None:
+        layout = Board.generate(sample.config, sample.first, Random(accepted.candidate_seed))
     view = view_from_game(accepted.game)
     require(layout == accepted.game._board and accepted.game.restart()._board is accepted.game._board,
             "Returned or restarted game differs from the seeded layout.", view)

@@ -9,7 +9,8 @@ from time import perf_counter
 
 from .advanced_solver import SolverCapability
 from .board import Board, BoardConfig, Position
-from .difficulty import CapabilityOutcome, Difficulty, DifficultyStatus, evaluate_difficulty
+from .candidate_placement import PlacementStrategy, construct_candidate
+from .difficulty import CapabilityOutcome, Difficulty, DifficultyStatus, _evaluate_for_target, evaluate_difficulty
 from .game import Game, GameState
 from .generation_diagnostics import (
     CORRECTNESS_FAILURES, AmbiguityDetails, DiagnosticLimits, RejectionReason,
@@ -29,6 +30,11 @@ class GenerationStatus(Enum):
     CANCELLED = auto()
 
 
+class EvaluationPolicy(str, Enum):
+    TARGET_AWARE = "target_aware"
+    FULL = "full"
+
+
 @dataclass(frozen=True, slots=True)
 class GenerationOptions:
     capability: SolverCapability = SolverCapability.GLOBAL
@@ -39,10 +45,17 @@ class GenerationOptions:
     diagnostic_limits: DiagnosticLimits = DiagnosticLimits()
     verification_limits: SolverLimits = SolverLimits()
     difficulty: Difficulty = Difficulty.ANY
+    evaluation_policy: EvaluationPolicy | None = None
+    placement_strategy: PlacementStrategy = PlacementStrategy.UNIFORM
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "capability", SolverCapability(self.capability))
         object.__setattr__(self, "difficulty", Difficulty(self.difficulty))
+        if self.evaluation_policy is not None:
+            object.__setattr__(self, "evaluation_policy", EvaluationPolicy(self.evaluation_policy))
+        object.__setattr__(self, "placement_strategy", PlacementStrategy(self.placement_strategy))
+        if self.placement_strategy is not PlacementStrategy.UNIFORM and self.difficulty is not Difficulty.EASY:
+            raise ValueError("Clustered placement is an experimental option for EASY.")
         if self.difficulty is not Difficulty.ANY and self.capability is not SolverCapability.GLOBAL:
             raise ValueError("A capability override can only be used with ANY difficulty.")
         if type(self.max_attempts) is not int or self.max_attempts < 1:
@@ -52,6 +65,13 @@ class GenerationOptions:
             type(seconds) not in (int, float) or not isfinite(seconds) or seconds < 0
         ):
             raise ValueError("Generation time limit must be finite and nonnegative.")
+
+    @property
+    def effective_evaluation_policy(self) -> EvaluationPolicy:
+        """Detailed diagnostic callers keep full classification unless explicitly overridden."""
+        if self.evaluation_policy is not None:
+            return self.evaluation_policy
+        return EvaluationPolicy.FULL if self.detailed_diagnostics else EvaluationPolicy.TARGET_AWARE
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,6 +98,9 @@ class CandidateRecord:
     difficulty_status: DifficultyStatus | None = None
     difficulty_outcomes: tuple[CapabilityOutcome, ...] = ()
     difficulty_evaluation_seconds: float = 0.0
+    evaluation_policy: EvaluationPolicy | None = None
+    placement_strategy: PlacementStrategy = PlacementStrategy.UNIFORM
+    construction_seconds: float = 0.0
 
     @property
     def proven_unavoidable_guess(self) -> bool:
@@ -98,6 +121,7 @@ class AcceptedBoard:
     trace: SolutionTrace
     initial_flags: frozenset[Position] = frozenset()
     difficulty: Difficulty | None = None
+    placement_strategy: PlacementStrategy = PlacementStrategy.UNIFORM
 
 
 @dataclass(frozen=True, slots=True)
@@ -134,13 +158,24 @@ def _try_candidate(
 ) -> _Attempt:
     game = result = accepted = None
     evaluation = None
+    policy = None
     capability = options.capability
     reason = detail = None
-    solver_seconds = verification_seconds = 0.0
+    solver_seconds = verification_seconds = construction_seconds = 0.0
     cancelled = options.solver_limits.cancelled
     try:
         check_cancellation(cancelled)
-        layout = Board.generate(config, first_click, Random(candidate_seed))
+        construction_started = perf_counter()
+        try:
+            if options.placement_strategy is PlacementStrategy.UNIFORM:
+                layout = Board.generate(config, first_click, Random(candidate_seed))
+            else:
+                layout = construct_candidate(
+                    config, first_click, candidate_seed, options.placement_strategy,
+                    checkpoint=lambda: _check_deadline(deadline, cancelled),
+                )
+        finally:
+            construction_seconds = perf_counter() - construction_started
         _check_deadline(deadline, cancelled)
         if options.difficulty is Difficulty.ANY:
             game = Game.from_layout(layout, first_click, initial_flags=initial_flags)
@@ -157,17 +192,26 @@ def _try_candidate(
                 reason = RejectionReason.INVALID_DEDUCTION
                 detail = "The solver's claims or actions disagree with the fixed layout."
         else:
-            evaluation = evaluate_difficulty(
-                layout, first_click, initial_flags=initial_flags, limits=options.solver_limits,
-                deadline=deadline, verify_solution=False, collect_metrics=False, _clock=perf_counter,
-            )
+            policy = options.effective_evaluation_policy
+            requested = options.difficulty.capability
+            assert requested is not None
+            if policy is EvaluationPolicy.TARGET_AWARE and requested < SolverCapability.GLOBAL:
+                evaluation = _evaluate_for_target(
+                    layout, first_click, requested, initial_flags=initial_flags, limits=options.solver_limits,
+                    deadline=deadline, clock=perf_counter,
+                )
+            else:
+                evaluation = evaluate_difficulty(
+                    layout, first_click, initial_flags=initial_flags, limits=options.solver_limits,
+                    deadline=deadline, verify_solution=False, collect_metrics=False, _clock=perf_counter,
+                )
             result, reason, detail = evaluation.result, evaluation.rejection, evaluation.detail
             solver_seconds = evaluation.solver_seconds
             if evaluation.outcomes:
                 capability = evaluation.outcomes[-1].capability
             if reason is None:
-                minimum, requested = evaluation.minimum_capability, options.difficulty.capability
-                if minimum is None or requested is None:
+                minimum = evaluation.minimum_capability
+                if minimum is None:
                     raise RuntimeError("Difficulty evaluation produced no exact classification.")
                 if minimum != requested:
                     reason = RejectionReason.DIFFICULTY_BELOW if minimum < requested else RejectionReason.DIFFICULTY_ABOVE
@@ -187,7 +231,8 @@ def _try_candidate(
             player_game = Game.from_layout(layout, first_click, initial_flags=initial_flags)
             _check_deadline(deadline, cancelled)
             accepted = AcceptedBoard(player_game, candidate_seed, result.rounds, initial_flags,
-                                     evaluation.difficulty if evaluation is not None else None)
+                                     evaluation.difficulty if evaluation is not None else None,
+                                     options.placement_strategy)
 
     except CancellationRequested:
         raise
@@ -223,6 +268,9 @@ def _try_candidate(
         difficulty_status=evaluation.status if evaluation is not None else None,
         difficulty_outcomes=evaluation.outcomes if evaluation is not None else (),
         difficulty_evaluation_seconds=evaluation.classification_seconds if evaluation is not None else 0.0,
+        evaluation_policy=policy,
+        placement_strategy=options.placement_strategy,
+        construction_seconds=construction_seconds,
     )
     proof = (result.ambiguity_proof if reason is RejectionReason.PROVEN_UNAVOIDABLE_GUESS
              and result is not None else None)

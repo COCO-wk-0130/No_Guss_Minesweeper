@@ -1,0 +1,5 @@
+trial,policy,requests,traced_retained_bytes,traced_peak_bytes
+1,target_aware,3,281335,621107
+1,full,3,281720,626921
+2,full,3,281720,626889
+2,target_aware,3,278836,618528

@@ -94,6 +94,10 @@ if result.accepted is not None:
 
 For exact selection in Python, pass `GenerationOptions(difficulty=Difficulty.NORMAL)` to `generate`, using `Difficulty` from `minesweeper.difficulty`. The same module provides `evaluate_difficulty(layout, first_click)` for an existing `Board`. A successful stronger solve supplies an upper bound when a weaker run reaches a limit. [Phase 5 report](reports/PHASE_05_REPORT.md)
 
+Exact requests stop when the requested capability conclusively stalls below GLOBAL. A candidate rejected at that point has no full difficulty or ambiguity classification. For complete diagnostics, use `GenerationOptions(evaluation_policy=EvaluationPolicy.FULL, detailed_diagnostics=True)`, with `EvaluationPolicy` from `minesweeper.generator`.
+
+Uniform placement is the default. For an opt-in EASY experiment, pass `placement_strategy=PlacementStrategy.CLUSTERED_V1` in `GenerationOptions`, using `PlacementStrategy` from `minesweeper.candidate_placement`. In the Large-board holdout it often opened almost all safe cells immediately. The accepted board's `placement_strategy`, `candidate_seed`, configuration, and starting coordinate reproduce its layout through `construct_candidate`. [Phase 8C report](reports/PHASE_08C_GENERATION_OPTIMIZATION_REPORT.md)
+
 ## Run the tests
 
 Create a virtual environment and install the development requirements from the project root.

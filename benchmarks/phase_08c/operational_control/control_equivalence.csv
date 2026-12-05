@@ -1,0 +1,13 @@
+request_id,status,accepted_seed,full_attempts,target_attempts,matched_seed_prefix,deadline_rejection_changes
+default/large/center/0/ANY,ACCEPTED,0,1,1,1,0
+default/large/center/0/EXPERT,ACCEPTED,17852758786694309641,9,9,9,0
+default/large/center/81001/ANY,ACCEPTED,1147212859924743313,6,6,6,0
+default/large/center/81001/EXPERT,ACCEPTED,15993385016781272746,16,16,16,0
+default/large/edge/1/ANY,ACCEPTED,7002664860023442459,8,8,8,0
+default/large/edge/1/EXPERT,ACCEPTED,7002664860023442459,8,8,8,0
+default/large/edge/81002/ANY,ACCEPTED,81002,1,1,1,0
+default/large/edge/81002/EXPERT,EXECUTION_TIMEOUT,,25,24,24,1
+default/large/corner/2/ANY,ACCEPTED,6714881033235767365,23,23,23,0
+default/large/corner/2/EXPERT,EXECUTION_TIMEOUT,,37,40,37,1
+default/large/corner/81003/ANY,ACCEPTED,2411295642638442767,5,5,5,0
+default/large/corner/81003/EXPERT,EXECUTION_TIMEOUT,,60,58,58,1

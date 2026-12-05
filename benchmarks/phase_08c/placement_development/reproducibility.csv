@@ -1,0 +1,8 @@
+file,original_rows,repeat_rows,different_rows
+clustered_v1_candidates.csv,62,62,0
+clustered_v1_diversity.csv,7,7,0
+clustered_v1_requests.csv,12,12,0
+fixed_candidate_classification.csv,24,24,0
+spatial_variation.csv,5,5,0
+uniform_candidates.csv,96,96,0
+uniform_requests.csv,12,12,0

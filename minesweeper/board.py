@@ -107,10 +107,7 @@ class Board:
     @classmethod
     def generate(cls, config: BoardConfig, first_click: Position, rng: Random) -> "Board":
         """Place mines uniformly among cells outside the first-click protection area."""
-        protected = set(config.neighbors(first_click))
-        protected.add(first_click)
-        if config.rows * config.columns - len(protected) < config.mine_count:
-            protected = {first_click}
+        protected = _protected_start(config, first_click)
         candidates = [position for position in config.positions() if position not in protected]
         return cls(config, frozenset(rng.sample(candidates, config.mine_count)))
 
@@ -119,6 +116,14 @@ class Board:
         self.config.validate_position(position)
         row, column = position
         return self._adjacent_counts[row][column]
+
+
+def _protected_start(config: BoardConfig, first_click: Position) -> set[Position]:
+    protected = set(config.neighbors(first_click))
+    protected.add(first_click)
+    if config.rows * config.columns - len(protected) < config.mine_count:
+        return {first_click}
+    return protected
 
 
 class BoardPreset(Enum):

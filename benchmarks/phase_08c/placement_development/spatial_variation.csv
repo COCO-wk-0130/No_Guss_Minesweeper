@@ -1,0 +1,6 @@
+placement,start,left,right,mine_fraction_changed
+clustered_v1,center,large/center/94000,large/center/94006,0.9090909090909091
+clustered_v1,edge,large/edge/94001,large/edge/94004,0.8383838383838383
+clustered_v1,edge,large/edge/94001,large/edge/94010,0.6565656565656566
+clustered_v1,edge,large/edge/94004,large/edge/94010,0.7777777777777778
+clustered_v1,corner,large/corner/94005,large/corner/94011,0.9191919191919192

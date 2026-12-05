@@ -1,3 +1,4 @@
+from dataclasses import replace
 from random import Random
 
 import pytest
@@ -8,7 +9,7 @@ from minesweeper.advanced_solver import SolverCapability
 from minesweeper.difficulty import Difficulty, DifficultyStatus, evaluate_difficulty
 from minesweeper.difficulty_metrics import measure_trace
 from minesweeper.generation_diagnostics import RejectionReason
-from minesweeper.generator import GenerationOptions, GenerationStatus, generate
+from minesweeper.generator import EvaluationPolicy, GenerationOptions, GenerationStatus, generate
 from minesweeper.solution_trace import TraceVerificationError, verify_trace
 from minesweeper.solver import Deduction, DeductionTechnique
 from minesweeper.solver_limits import SolverLimits
@@ -154,7 +155,8 @@ def test_mismatch_retries_and_selection_reuses_its_trace_for_independent_verific
         return verify_trace(layout, start, trace, capability, **kwargs)
 
     monkeypatch.setattr(generator, "verify_trace", monitor)
-    options = GenerationOptions(difficulty=Difficulty.HARD, max_seconds=None, max_attempts=3)
+    options = GenerationOptions(difficulty=Difficulty.HARD, max_seconds=None, max_attempts=3,
+                                evaluation_policy=EvaluationPolicy.FULL)
     first = generate(CONFIG, START, 17, options=options)
     second = generate(CONFIG, START, 17, options=options)
     assert first.status is second.status is GenerationStatus.ACCEPTED
@@ -170,7 +172,9 @@ def test_mismatch_retries_and_selection_reuses_its_trace_for_independent_verific
 
 def test_attempt_exhaustion_never_falls_back_to_another_difficulty(monkeypatch):
     use_layouts(monkeypatch, 17, Difficulty.EASY, Difficulty.EXPERT)
-    result = generate(CONFIG, START, 17, options=GenerationOptions(difficulty=Difficulty.HARD, max_attempts=2))
+    result = generate(CONFIG, START, 17, options=GenerationOptions(
+        difficulty=Difficulty.HARD, max_attempts=2, evaluation_policy=EvaluationPolicy.FULL,
+    ))
     assert result.status is GenerationStatus.ATTEMPT_LIMIT and result.accepted is None
     assert {record.rejection for record in result.candidates} == {
         RejectionReason.DIFFICULTY_BELOW, RejectionReason.DIFFICULTY_ABOVE,
@@ -180,7 +184,8 @@ def test_attempt_exhaustion_never_falls_back_to_another_difficulty(monkeypatch):
 def test_uncertain_upper_bound_never_qualifies_as_a_requested_exact_match(monkeypatch):
     use_layouts(monkeypatch, 1, Difficulty.HARD)
     options = GenerationOptions(difficulty=Difficulty.HARD, max_attempts=1,
-                                solver_limits=SolverLimits(max_subset_checks=0))
+                                solver_limits=SolverLimits(max_subset_checks=0),
+                                evaluation_policy=EvaluationPolicy.FULL)
     result = generate(CONFIG, START, 1, options=options)
     record, = result.candidates
     assert result.accepted is None and result.status is GenerationStatus.ATTEMPT_LIMIT
@@ -231,3 +236,128 @@ def test_any_mode_does_not_evaluate_logical_difficulty(monkeypatch):
     result = generate(CONFIG, START, 1)
     assert result.status is GenerationStatus.ACCEPTED and result.accepted.difficulty is None
     assert not result.candidates[0].difficulty_outcomes
+
+
+@pytest.mark.parametrize("target", (Difficulty.EASY, Difficulty.NORMAL, Difficulty.HARD))
+def test_normal_generation_stops_at_a_conclusive_target_stall(monkeypatch, target):
+    use_layouts(monkeypatch, 17, Difficulty.EXPERT)
+    outcomes = []
+
+    def monitor(game, capability, **kwargs):
+        outcomes.append(capability)
+        return solve(game, capability, **kwargs)
+
+    monkeypatch.setattr(difficulty, "solve", monitor)
+    result = generate(CONFIG, START, 17, options=GenerationOptions(difficulty=target, max_attempts=1))
+    record, = result.candidates
+    assert result.status is GenerationStatus.ATTEMPT_LIMIT and result.accepted is None
+    assert outcomes == list(SolverCapability)[:target.capability]
+    assert all(outcome.status is SolverStatus.STALLED for outcome in record.difficulty_outcomes)
+    assert record.rejection is RejectionReason.TARGET_CAPABILITY_INSUFFICIENT
+    assert record.difficulty_status is DifficultyStatus.TARGET_STALLED
+    assert record.evaluated_difficulty is None and record.upper_difficulty_bound is None
+    assert not record.proven_unavoidable_guess and record.ambiguity is None
+
+
+@pytest.mark.parametrize("target", tuple(LAYOUTS))
+def test_target_and_full_select_the_same_certified_layout(monkeypatch, target):
+    seeds = use_layouts(monkeypatch, 17, target)
+    options = GenerationOptions(difficulty=target, max_attempts=1, max_seconds=None)
+    target_result = generate(CONFIG, START, 17, options=options)
+    full_result = generate(CONFIG, START, 17, options=replace(options, evaluation_policy=EvaluationPolicy.FULL))
+    assert target_result.status is full_result.status is GenerationStatus.ACCEPTED
+    assert target_result.accepted.candidate_seed == full_result.accepted.candidate_seed == seeds[0]
+    assert target_result.accepted.trace == full_result.accepted.trace
+    assert target_result.accepted.difficulty is full_result.accepted.difficulty is target
+    assert target_result.candidates[0].difficulty_outcomes == full_result.candidates[0].difficulty_outcomes
+    assert target_result.accepted.game._board is full_result.accepted.game._board
+
+
+def test_target_policy_preserves_seeded_retries_and_lower_tier_rejection(monkeypatch):
+    seeds = use_layouts(monkeypatch, 17, Difficulty.EASY, Difficulty.EXPERT, Difficulty.HARD)
+    options = GenerationOptions(difficulty=Difficulty.HARD, max_attempts=3, max_seconds=None)
+    first, second = (generate(CONFIG, START, 17, options=options) for _ in range(2))
+    assert first.status is second.status is GenerationStatus.ACCEPTED
+    assert [candidate.candidate_seed for candidate in first.candidates] == seeds
+    assert [candidate.rejection for candidate in first.candidates] == [
+        RejectionReason.DIFFICULTY_BELOW, RejectionReason.TARGET_CAPABILITY_INSUFFICIENT, None,
+    ]
+    assert [candidate.candidate_seed for candidate in second.candidates] == seeds
+    assert first.accepted.trace == second.accepted.trace
+
+
+@pytest.mark.parametrize("tier,reason", (
+    (Difficulty.NORMAL, RejectionReason.COMPUTATIONAL_LIMIT),
+    (Difficulty.HARD, RejectionReason.DIFFICULTY_UNRESOLVED),
+))
+def test_target_and_weaker_limits_end_the_candidate_with_no_classification(monkeypatch, tier, reason):
+    use_layouts(monkeypatch, 1, Difficulty.HARD)
+    options = GenerationOptions(difficulty=tier, max_attempts=1, solver_limits=SolverLimits(max_subset_checks=0))
+    result = generate(CONFIG, START, 1, options=options)
+    record, = result.candidates
+    assert result.status is GenerationStatus.ATTEMPT_LIMIT and result.accepted is None
+    assert record.rejection is reason and record.evaluated_difficulty is None
+    assert record.upper_difficulty_bound is None and not record.proven_unavoidable_guess
+    assert [outcome.capability for outcome in record.difficulty_outcomes] == [
+        SolverCapability.BASIC, SolverCapability.SUBSET,
+    ]
+    assert record.difficulty_outcomes[-1].status is SolverStatus.LIMIT_REACHED
+
+
+def test_full_diagnostics_can_classify_the_same_early_rejection_as_ambiguous():
+    config = BoardConfig(1, 3, 1)
+    target = GenerationOptions(difficulty=Difficulty.NORMAL, max_attempts=1)
+    for options, reason in (
+        (target, RejectionReason.TARGET_CAPABILITY_INSUFFICIENT),
+        (replace(target, detailed_diagnostics=True), RejectionReason.PROVEN_UNAVOIDABLE_GUESS),
+    ):
+        result = generate(config, (0, 1), 3, options=options)
+        record, = result.candidates
+        assert result.status is GenerationStatus.ATTEMPT_LIMIT and record.rejection is reason
+        if record.proven_unavoidable_guess:
+            assert record.ambiguity.exact_fifty_fifty_pairs == (((0, 0), (0, 2)),)
+        else:
+            assert record.ambiguity is None
+
+
+@pytest.mark.parametrize("status,safe,reason", (
+    (SolverStatus.INCONSISTENT, (), RejectionReason.INCONSISTENT_CONSTRAINTS),
+    (SolverStatus.STALLED, ((0, 0),), RejectionReason.INVALID_DEDUCTION),
+))
+def test_target_evaluation_preserves_correctness_failures(monkeypatch, status, safe, reason):
+    layout = Board(BoardConfig(1, 3, 1), frozenset({(0, 0)}))
+    monkeypatch.setattr(Board, "generate", staticmethod(lambda *_: layout))
+    claim = Deduction(DeductionTechnique.GUARANTEED_SAFE, (0, 1), 1, (), safe, 1, safe, (), "")
+    rounds = ((claim,),) if safe else ()
+    monkeypatch.setattr(difficulty, "solve", lambda *_args, **_kwargs: SolverResult(status, rounds))
+    result = generate(layout.config, (0, 1), 1, options=GenerationOptions(difficulty=Difficulty.EASY))
+    assert result.status is GenerationStatus.CORRECTNESS_FAILURE and result.accepted is None
+    assert result.candidates[0].rejection is reason
+
+
+def test_target_policy_shares_deadline_and_honors_cancellation_between_tiers(monkeypatch):
+    use_layouts(monkeypatch, 1, Difficulty.EXPERT)
+    now = 0.0
+    calls = []
+    cancelled = False
+
+    def staged(game, capability, *, limits):
+        nonlocal now, cancelled
+        calls.append((capability, limits.max_seconds))
+        result = solve(game, capability, limits=limits)
+        now += 2.0
+        cancelled = capability is SolverCapability.SUBSET
+        return result
+
+    monkeypatch.setattr(generator, "perf_counter", lambda: now)
+    monkeypatch.setattr(difficulty, "solve", staged)
+    options = GenerationOptions(difficulty=Difficulty.HARD)
+    result = generate(CONFIG, START, 1, options=options, cancelled=lambda: cancelled)
+    assert result.status is GenerationStatus.CANCELLED and result.accepted is None
+    assert calls == [(SolverCapability.BASIC, 5.0), (SolverCapability.SUBSET, 3.0)]
+    now = 0.0
+    calls.clear()
+    result = generate(CONFIG, START, 1, options=options)
+    assert result.status is GenerationStatus.EXECUTION_TIMEOUT and result.accepted is None
+    assert [seconds for _, seconds in calls] == [5.0, 3.0, 1.0]
+    assert result.candidates[0].rejection is RejectionReason.EXECUTION_TIMEOUT

@@ -41,6 +41,7 @@ class DifficultyStatus(Enum):
     INVALID = auto()
     VERIFICATION_FAILED = auto()
     INTERNAL_ERROR = auto()
+    TARGET_STALLED = auto()
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,6 +103,8 @@ def _status(reason: RejectionReason | None) -> DifficultyStatus:
     if reason in (RejectionReason.COMPUTATIONAL_LIMIT, RejectionReason.EXECUTION_TIMEOUT,
                   RejectionReason.DIFFICULTY_UNRESOLVED):
         return DifficultyStatus.UNCLASSIFIED_LIMIT
+    if reason is RejectionReason.TARGET_CAPABILITY_INSUFFICIENT:
+        return DifficultyStatus.TARGET_STALLED
     if reason is RejectionReason.PROVEN_UNAVOIDABLE_GUESS:
         return DifficultyStatus.PROVEN_AMBIGUOUS
     if reason in (RejectionReason.INCONSISTENT_CONSTRAINTS, RejectionReason.INVALID_DEDUCTION):
@@ -128,7 +131,28 @@ def evaluate_difficulty(
     The optional deadline is absolute in the monotonic clock's units. Generation
     can defer verification until after filtering, then reuse the selected trace.
     """
-    started = _clock()
+    return _evaluate(layout, first_click, initial_flags=initial_flags, limits=limits,
+                     verification_limits=verification_limits, deadline=deadline,
+                     verify_solution=verify_solution, collect_metrics=collect_metrics, clock=_clock)
+
+
+def _evaluate_for_target(
+    layout: Board, first_click: Position, target: SolverCapability, *,
+    initial_flags: frozenset[Position], limits: SolverLimits, deadline: float | None,
+    clock: Callable[[], float],
+) -> DifficultyEvaluation:
+    """Run independent sessions through the requested tier and return its candidate result."""
+    return _evaluate(layout, first_click, target=target, initial_flags=initial_flags, limits=limits,
+                     verification_limits=SolverLimits(), deadline=deadline, verify_solution=False,
+                     collect_metrics=False, clock=clock)
+
+
+def _evaluate(
+    layout: Board, first_click: Position, *, initial_flags: Iterable[Position], limits: SolverLimits,
+    verification_limits: SolverLimits, deadline: float | None, verify_solution: bool,
+    collect_metrics: bool, clock: Callable[[], float], target: SolverCapability | None = None,
+) -> DifficultyEvaluation:
+    started = clock()
     flags = frozenset(initial_flags)
     game = None
     result = None
@@ -139,7 +163,7 @@ def evaluate_difficulty(
     try:
         for capability in SolverCapability:
             check_cancellation(limits.cancelled)
-            if deadline is not None and _clock() >= deadline:
+            if deadline is not None and clock() >= deadline:
                 raise LimitReached("Generation deadline reached during difficulty evaluation.", LimitKind.TIMEOUT)
             try:
                 fresh = Game.from_layout(layout, first_click, initial_flags=flags)
@@ -149,13 +173,13 @@ def evaluate_difficulty(
             if not outcomes:
                 game = fresh
                 initial, _ = visible_progress(layout.config, fresh, None)
-            began = _clock()
+            began = clock()
             if deadline is not None and began >= deadline:
                 raise LimitReached("Generation deadline reached during difficulty evaluation.", LimitKind.TIMEOUT)
             result = solve(fresh, capability, limits=limits.within_deadline(deadline, began))
             game = fresh
             outcomes.append(CapabilityOutcome(
-                capability, result.status, _clock() - began, len(result.rounds),
+                capability, result.status, clock() - began, len(result.rounds),
                 sum(part.nodes for part in result.component_results),
                 result.limit_kind, result.limit or result.contradiction,
             ))
@@ -176,9 +200,19 @@ def evaluate_difficulty(
                 break
             if result.status not in (SolverStatus.STALLED, SolverStatus.LIMIT_REACHED):
                 break
+            if target is not None:
+                if result.status is SolverStatus.LIMIT_REACHED:
+                    if reason is RejectionReason.COMPUTATIONAL_LIMIT and capability < target:
+                        reason = RejectionReason.DIFFICULTY_UNRESOLVED
+                        detail = f"{capability.name} did not finish within its limits."
+                    break
+                if capability is target:
+                    reason = RejectionReason.TARGET_CAPABILITY_INSUFFICIENT
+                    detail = f"{capability.name} stalled. Higher capabilities were not evaluated."
+                    break
         if reason is RejectionReason.INSUFFICIENT_CAPABILITY:
             reason, detail = RejectionReason.INTERNAL_ERROR, "GLOBAL stalled without proving ambiguity."
-        if deadline is not None and _clock() >= deadline:
+        if deadline is not None and clock() >= deadline:
             raise LimitReached("Generation deadline reached during difficulty evaluation.", LimitKind.TIMEOUT)
     except CancellationRequested:
         raise
@@ -190,20 +224,20 @@ def evaluate_difficulty(
         reason, detail = RejectionReason.INTERNAL_ERROR, f"{type(error).__name__}: {error}"
 
     revealed, unresolved = visible_progress(layout.config, game, result)
-    metrics_started = _clock()
+    metrics_started = clock()
     metrics = measure_trace(result) if collect_metrics and result is not None else None
-    metrics_seconds = _clock() - metrics_started if metrics is not None else 0.0
-    classification_seconds = _clock() - started
+    metrics_seconds = clock() - metrics_started if metrics is not None else 0.0
+    classification_seconds = clock() - started
     verified = False
     verification_seconds = 0.0
     if verify_solution and upper is not None and result is not None and reason in (
         None, RejectionReason.DIFFICULTY_UNRESOLVED,
     ):
-        began = _clock()
+        began = clock()
         try:
             verify_trace(layout, first_click, result.rounds, upper, initial_flags=flags,
                          limits=verification_limits.within_deadline(deadline, began))
-            if deadline is not None and _clock() >= deadline:
+            if deadline is not None and clock() >= deadline:
                 raise LimitReached("Generation deadline reached during difficulty verification.", LimitKind.TIMEOUT)
             verified = True
         except CancellationRequested:
@@ -219,7 +253,7 @@ def evaluate_difficulty(
             reason, detail = RejectionReason.INTERNAL_ERROR, f"{type(error).__name__}: {error}"
             upper = None
         finally:
-            verification_seconds = _clock() - began
+            verification_seconds = clock() - began
     return DifficultyEvaluation(layout.config, first_click, flags, _status(reason), upper, tuple(outcomes),
                                 initial, revealed, unresolved, result, metrics, reason, detail, verified,
                                 classification_seconds, verification_seconds, metrics_seconds)

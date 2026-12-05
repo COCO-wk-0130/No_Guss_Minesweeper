@@ -24,6 +24,7 @@ class RejectionReason(Enum):
     DIFFICULTY_BELOW = auto()
     DIFFICULTY_ABOVE = auto()
     DIFFICULTY_UNRESOLVED = auto()
+    TARGET_CAPABILITY_INSUFFICIENT = auto()
 
 
 CORRECTNESS_FAILURES = frozenset({
