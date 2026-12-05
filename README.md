@@ -18,6 +18,18 @@ python -m minesweeper.desktop
 
 The first reveal starts background generation in no-guess mode. Defaults are 100 attempts and five seconds. Cancel at any time, or choose a cell again after a failure. The original selection and flags remain in place. After acceptance, the interface shows the layout seed. The play timer starts when the accepted board appears and stops on a win or loss. The mine counter subtracts player flags from the total. [Phase 6 report](reports/PHASE_06_REPORT.md) · [Desktop acceptance checklist](reports/PHASE_06_GUI_CHECKLIST.md)
 
+### Ask for a hint
+
+After the first reveal, select **Hint** or press `H`. Keep using the same control to advance through three levels.
+
+1. **Highlight** outlines the clues and marks the surrounding area with a dotted border.
+2. **Explain Hint** describes the relationship between the clues and the hidden cells.
+3. **Show Answer** marks verified safe cells with **✓** and verified mines with **×**. Unflag a safe cell before revealing it.
+
+Select **Dismiss Hint** or press Escape to close the panel. Reveals, flag changes, restarts, and new games clear the current hint. You still choose which cells to reveal or flag. Hints start from the clues you can see and the board's total mine count. Ordinary flags are treated as assumptions until a proof confirms their values.
+
+Traditional mode can reach a position with no guaranteed move. The hint panel distinguishes that result from a search or verification that reaches its limit. Optional statistics show requests, verified hints, levels viewed, techniques, and local computation time for the current game. [Phase 7 report](reports/PHASE_07_REPORT.md)
+
 ## Play in the terminal
 
 Use Python 3.10 or later. From the project root, run the game with the default 9 × 9 board and 10 mines. Gameplay uses only the Python standard library.

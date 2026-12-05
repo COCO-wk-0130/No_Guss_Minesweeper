@@ -1,7 +1,7 @@
 """Check trace claims from visible clues without invoking the production solver."""
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .advanced_solver import SolverCapability
 from .board import Position
@@ -26,7 +26,7 @@ def _clue(view: SolverView, source: Position, number: int) -> tuple[tuple[Positi
     row, column = source
     adjacent = {(row + dr, column + dc) for dr in (-1, 0, 1) for dc in (-1, 0, 1) if dr or dc}
     confirmed = tuple(sorted(adjacent & view.confirmed_mines))
-    cells = frozenset(adjacent & view.hidden - view.confirmed_mines)
+    cells = frozenset((adjacent & view.hidden) - view.confirmed_mines)
     remaining = number - len(confirmed)
     if not 0 <= remaining <= len(cells):
         raise ProofError("The reconstructed clue equation is inconsistent.")
@@ -44,7 +44,7 @@ class _Component:
     equations: frozenset[Equation]
 
 
-def _frontier(view: SolverView) -> tuple[_Component, ...]:
+def _frontier(view: SolverView, budget: WorkBudget) -> tuple[_Component, ...]:
     """Rebuild equations and group their variables using union-find."""
     parent: dict[Position, Position] = {}
 
@@ -56,6 +56,7 @@ def _frontier(view: SolverView) -> tuple[_Component, ...]:
 
     equations = set()
     for source, number in view.revealed.items():
+        budget.check_time()
         _, equation = _clue(view, source, number)
         if not equation[0]:
             continue
@@ -189,8 +190,9 @@ class ProofChecker:
                 active.remove(key)
             checked.add(key)
 
-    @staticmethod
-    def _check_component(evidence: ComponentProof, component: _Component, layers: Layers) -> None:
+    def _check_component(
+        self, view: SolverView, evidence: ComponentProof, component: _Component, layers: Layers,
+    ) -> None:
         equations = frozenset((frozenset(item.variables), item.mine_count)
                               for item in evidence.component.constraints)
         stored = {item.mine_count: (item.safe_mask, item.mine_mask, item.assignments)
@@ -198,6 +200,34 @@ class ProofChecker:
         if (component.cells != evidence.component.variables or component.equations != equations
                 or stored != layers or len(evidence.by_count) != len(layers)):
             raise ProofError("The stored component evidence disagrees with independent feasibility.")
+        for item in evidence.component.constraints:
+            if item.parents is not None or not item.clues:
+                raise ProofError("A component equation must come from visible clues.")
+            for clue in item.clues:
+                self.budget.check_time()
+                confirmed, reconstructed = _clue(view, clue.source, clue.clue)
+                if confirmed != clue.confirmed_mines or reconstructed != (frozenset(item.variables), item.mine_count):
+                    raise ProofError("A component equation does not match its clue evidence.")
+
+    def verify_ambiguity(self, view: SolverView, evidence: GlobalProof) -> None:
+        """Check that the global proof is complete, feasible, and contains no forced cell."""
+        safe, mined = _ExactCheck(view, self).global_forced(evidence)
+        if safe or mined or not (view.hidden - view.confirmed_mines):
+            raise ProofError("The visible state does not establish unavoidable ambiguity.")
+
+    def flags_contradict(self, view: SolverView) -> bool:
+        """Test whether every player flag could be a mine in one feasible layout."""
+        assumed = view.confirmed_mines | view.flags
+        total = view.config.mine_count - len(assumed)
+        if not assumed <= view.hidden or total < 0:
+            return True
+        try:
+            components = _frontier(replace(view, confirmed_mines=assumed), self.budget)
+        except ProofError:
+            return True
+        counts = tuple(tuple(_enumerate(component, self.budget)) for component in components)
+        outside = len(view.hidden) - len(assumed) - sum(len(item.cells) for item in components)
+        return not _within(_sums(counts, total, self.budget), total - outside, total)
 
     def verify_batch(
         self, view: SolverView, batch: tuple[Deduction, ...], capability: SolverCapability,
@@ -237,7 +267,7 @@ class ProofChecker:
             elif (technique is DeductionTechnique.CSP and capability >= SolverCapability.CSP
                   or technique is DeductionTechnique.GLOBAL and capability is SolverCapability.GLOBAL):
                 if exact is None:
-                    exact = _ExactCheck(view, self.budget)
+                    exact = _ExactCheck(view, self)
                 forced = exact.forced(record)
             else:
                 raise ProofError("The selected capability does not permit this proof technique.")
@@ -248,14 +278,18 @@ class ProofChecker:
             mined.update(ones)
         if safe & mined:
             raise ProofError("The batch asserts conflicting values.")
+        if (len(safe) > len(view.hidden) - view.config.mine_count
+                or len(mined) > view.config.mine_count - len(view.confirmed_mines)):
+            raise ProofError("The checked conclusions conflict with the total mine count.")
         return safe, mined
 
 
 class _ExactCheck:
-    def __init__(self, view: SolverView, budget: WorkBudget) -> None:
+    def __init__(self, view: SolverView, checker: ProofChecker) -> None:
         self.view = view
-        self.budget = budget
-        components = _frontier(view)
+        self.checker = checker
+        self.budget = checker.budget
+        components = _frontier(view, self.budget)
         self.components = {component.cells: component for component in components}
         self.layers: dict[tuple[Position, ...], Layers] = {}
 
@@ -286,24 +320,28 @@ class _ExactCheck:
                 raise ProofError("A CSP deduction needs component evidence.")
             cells = proof.component.variables
             layers = self._layers(cells)
-            ProofChecker._check_component(proof, self.components[cells], layers)
+            self.checker._check_component(self.view, proof, self.components[cells], layers)
             return self._forced(cells, layers, tuple(layers))
 
         if not isinstance(proof, GlobalProof):
             raise ProofError("A GLOBAL deduction needs allocation evidence.")
+        return self.global_forced(proof)
+
+    def global_forced(self, proof: GlobalProof) -> tuple[set[Position], set[Position]]:
         components = tuple(self.components)
         if tuple(item.component.variables for item in proof.components) != components:
             raise ProofError("The global evidence does not cover the visible frontier.")
         counts = []
         for item, cells in zip(proof.components, components):
             layers = self._layers(cells)
-            ProofChecker._check_component(item, self.components[cells], layers)
+            self.checker._check_component(self.view, item, self.components[cells], layers)
             counts.append(tuple(sorted(layers)))
 
         frontier = {cell for cells in components for cell in cells}
         outside = tuple(sorted(self.view.hidden - self.view.confirmed_mines - frontier))
         total = self.view.config.mine_count - len(self.view.confirmed_mines)
-        if outside != proof.outside or total != proof.remaining_mines or not 0 <= total <= len(self.view.hidden):
+        if (outside != proof.outside or total != proof.remaining_mines
+                or not 0 <= total <= len(self.view.hidden - self.view.confirmed_mines)):
             raise ProofError("The global evidence does not match the visible mine budget.")
         possible = _sums(tuple(counts), total, self.budget)
         self.budget.spend_global(min(total, len(outside)) + 1)

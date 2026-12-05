@@ -5,6 +5,8 @@ from dataclasses import replace
 from tkinter import font, ttk
 
 from ..difficulty import Difficulty
+from ..hint_presentation import HintLevel
+from ..hints import HintOptions
 from .board_view import BoardView
 from .session import AppState, GameSession, Worker
 from .settings import Mode, Settings, difficulty_notice
@@ -14,10 +16,13 @@ from .worker import GenerationWorker
 
 
 class Application:
-    def __init__(self, root: tk.Tk, settings: Settings = Settings(), *, worker: Worker | None = None) -> None:
+    def __init__(
+        self, root: tk.Tk, settings: Settings = Settings(), *,
+        worker: Worker | None = None, hint_options: HintOptions = HintOptions(),
+    ) -> None:
         self.root = root
         active_worker = worker if worker is not None else GenerationWorker(defer_start=True)
-        self.session = GameSession(active_worker, settings)
+        self.session = GameSession(active_worker, settings, hint_options=hint_options)
         self._desktop_worker = active_worker if isinstance(active_worker, GenerationWorker) else None
         self._closing = False
         self._dialog: SettingsDialog | None = None
@@ -30,6 +35,8 @@ class Application:
         self._shown_text: dict[str, str] = {}
         self._control_state: tuple[AppState, Mode, bool] | None = None
         self._stats_visible = False
+        self._rendered_hint = None
+        self._hint_controls = None
         root.title("No-Guess Minesweeper")
         screen_w, screen_h = root.winfo_screenwidth(), root.winfo_screenheight()
         width = min(self._px(900), max(1, screen_w - self._px(48)))
@@ -84,6 +91,8 @@ class Application:
         counters.grid(row=3, column=0, sticky="ew")
         self._counter(counters, "Mines left", self._mine_count)
         self._counter(counters, "Time", self._timer)
+        self.hint_button = ttk.Button(counters, text="Hint", command=self._hint_action)
+        self.hint_button.pack(side="left", padx=(self._px(2), self._px(6)))
         ttk.Label(counters, textvariable=self._seed, style="Muted.TLabel").pack(side="right")
 
         self.board = BoardView(shell, self._reveal, self._flag, self._scale)
@@ -98,8 +107,29 @@ class Application:
         self.stats_label = ttk.Label(shell, style="Muted.TLabel", textvariable=self._stats)
         self.stats_label.grid(row=6, column=0, sticky="w", pady=(self._px(4), 0))
         self.stats_label.grid_remove()
+
+        self.hint_panel = ttk.Frame(shell, style="Card.TFrame", padding=self._px(7))
+        self.hint_panel.grid(row=7, column=0, sticky="ew", pady=(self._px(6), 0))
+        self.hint_panel.columnconfigure(0, weight=1)
+        self._hint_title = ttk.Label(self.hint_panel, style="Card.TLabel")
+        self._hint_title.grid(row=0, column=0, sticky="w")
+        self.dismiss_hint_button = ttk.Button(self.hint_panel, text="Dismiss Hint", command=self._dismiss_hint)
+        self.dismiss_hint_button.grid(row=0, column=1, columnspan=2, sticky="e")
+        self._hint_text = tk.Text(self.hint_panel, height=4, width=1, wrap="word", borderwidth=0,
+                                  font="TkDefaultFont", highlightthickness=1, state="disabled")
+        self._hint_text.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(self._px(3), 0))
+        scrollbar = ttk.Scrollbar(self.hint_panel, orient="vertical", command=self._hint_text.yview)
+        scrollbar.grid(row=1, column=2, sticky="ns", pady=(self._px(3), 0))
+        self._hint_text.configure(yscrollcommand=scrollbar.set)
+        self._hint_text.bind("<Tab>", lambda _: self._hint_tab(False))
+        self._hint_text.bind("<Shift-Tab>", lambda _: self._hint_tab(True))
+        self.hint_panel.grid_remove()
+        self._hint_theme()
         shell.bind("<Configure>", self._resize_labels)
 
+        root.bind("<Key-h>", self._hint_action)
+        root.bind("<Key-H>", self._hint_action)
+        root.bind("<Escape>", self._dismiss_hint)
         root.protocol("WM_DELETE_WINDOW", self.close)
         self._sync_settings()
         self._redraw()
@@ -111,6 +141,16 @@ class Application:
     def _resize_labels(self, event: tk.Event) -> None:
         self.notice_label.configure(wraplength=max(140, event.width - self._px(42)))
         self.status_label.configure(wraplength=max(140, event.width - self._px(170)))
+
+    def _hint_tab(self, reverse: bool) -> str:
+        neighbor = self._hint_text.tk_focusPrev() if reverse else self._hint_text.tk_focusNext()
+        neighbor.focus_set()
+        return "break"
+
+    def _hint_theme(self) -> None:
+        palette = self._palette
+        self._hint_text.configure(background=palette.surface, foreground=palette.text,
+                                  highlightbackground=palette.border, highlightcolor=palette.accent)
 
     def _selector(self, parent, label: str, variable: tk.StringVar, values: tuple[str, ...], action,
                   column: int) -> ttk.Combobox:
@@ -164,6 +204,7 @@ class Application:
             self._custom = settings.config
         if old.theme is not settings.theme:
             self._palette = apply_theme(self._style, settings.theme)
+            self._hint_theme()
         self._sync_settings()
         if old_game is not self.session.game or old.theme is not settings.theme or old.cell_size != settings.cell_size:
             self._redraw()
@@ -178,6 +219,8 @@ class Application:
     def _redraw(self) -> None:
         self.root.configure(background=self._palette.background)
         self.board.show(self.session.game, self._palette, self.session.settings.tile_size)
+        self.board.show_hint(self.session.hints.presentation)
+        self._rendered_hint = self.session.hints.presentation
 
     def _new_game(self) -> None:
         self.session.new_game()
@@ -196,7 +239,11 @@ class Application:
         elif changed:
             self.board.draw_cells(self.session.game, changed)
         self._refresh()
-        if self.session.state is AppState.GENERATING and self._desktop_worker is not None and self._dispatch_job is None:
+        if self.session.state is AppState.GENERATING:
+            self._schedule_dispatch()
+
+    def _schedule_dispatch(self) -> None:
+        if self._desktop_worker is not None and self._dispatch_job is None:
             self._dispatch_job = self.root.after_idle(self._dispatch)
 
     def _dispatch(self) -> None:
@@ -212,6 +259,50 @@ class Application:
     def _cancel(self) -> None:
         self.session.cancel_generation()
         self._refresh()
+
+    def _hint_action(self, event: tk.Event | None = None) -> str:
+        if self.session.state is AppState.PLAYING:
+            hints = self.session.hints
+            if hints.presentation is not None:
+                hints.advance()
+            elif self.session.request_hint():
+                self._schedule_dispatch()
+            self._refresh()
+        return "break"
+
+    def _dismiss_hint(self, event: tk.Event | None = None) -> str:
+        if self.session.hints.message:
+            self.session.hints.dismiss()
+            self.board.canvas.focus_set()
+            self._refresh()
+        return "break"
+
+    def _refresh_hint(self) -> None:
+        hints = self.session.hints
+        presentation = hints.presentation
+        if presentation is not self._rendered_hint:
+            self.board.show_hint(presentation, focus=True)
+            self._rendered_hint = presentation
+        level = presentation.level if presentation is not None else None
+        controls = self.session.state, hints.pending is not None, level, hints.message
+        if controls == self._hint_controls:
+            return
+        self._hint_controls = controls
+        button_text = {HintLevel.HIGHLIGHT: "Explain Hint", HintLevel.EXPLAIN: "Show Answer",
+                       HintLevel.ANSWER: "Hint Shown"}.get(level, "Hint")
+        enabled = (self.session.state is AppState.PLAYING and hints.pending is None and level is not HintLevel.ANSWER)
+        self.hint_button.configure(text=button_text, state="normal" if enabled else "disabled")
+        if hints.message:
+            title = {HintLevel.HIGHLIGHT: "Hint 1 of 3 · Highlight", HintLevel.EXPLAIN: "Hint 2 of 3 · Explain",
+                     HintLevel.ANSWER: "Hint 3 of 3 · Answer"}.get(level, "Hint")
+            self._hint_title.configure(text=title)
+            self._hint_text.configure(state="normal")
+            self._hint_text.delete("1.0", "end")
+            self._hint_text.insert("1.0", hints.message)
+            self._hint_text.configure(state="disabled")
+            self.hint_panel.grid()
+        else:
+            self.hint_panel.grid_remove()
 
     def _set(self, variable: tk.StringVar, value: str) -> None:
         key = str(variable)
@@ -255,10 +346,17 @@ class Application:
                 status += f"  Attempt {session.attempt}"
             status += f"  ·  {session.generation_elapsed:.1f}s"
         self._set(self._status, status)
+        self._refresh_hint()
         stats = session.statistics
         if stats is not None:
+            hints = stats.hints
+            techniques = ", ".join(item.name for item in hints.techniques) or "none"
             self._set(self._stats, f"{stats.reveal_actions} reveal actions  ·  {stats.flags} flags  ·  "
-                                   f"{stats.generation_seconds:.2f}s generation")
+                                   f"{stats.generation_seconds:.2f}s generation\n"
+                                   f"Hints {hints.successful}/{hints.requests}  ·  Level {hints.highest_level}  ·  "
+                                   f"{hints.answers} answers  ·  {hints.unresolved} unresolved  ·  "
+                                   f"{hints.computation_seconds:.3f}s\n"
+                                   f"Techniques {techniques}")
         if (stats is not None) != self._stats_visible:
             self._stats_visible = stats is not None
             if self._stats_visible:

@@ -5,6 +5,7 @@ from tkinter import font, ttk
 
 from ..board import BoardConfig, Position
 from ..game import Cell, CellState, Game
+from ..hint_presentation import HintPresentation
 from .theme import Palette
 
 
@@ -60,6 +61,7 @@ class BoardView(ttk.Frame):
         self._clue_font = font.Font(family=family, size=-max(14, round(self._step * 0.58)), weight="bold")
         self._symbol_font = font.Font(family="Segoe UI Symbol" if self.tk.call("tk", "windowingsystem") == "win32"
                                      else family, size=-max(14, round(self._step * 0.62)), weight="bold")
+        self._hint_font = font.Font(family=family, size=-max(10, round(self._step * 0.34)), weight="bold")
         self.canvas.bind("<Configure>", lambda _: self._recenter())
         for event in ("<Button-1>", "<Button-2>"):
             self.canvas.bind(event, lambda e: self._click(e, self._reveal))
@@ -96,16 +98,20 @@ class BoardView(ttk.Frame):
             self._selected = (max(0, min(row + dr, self._config.rows - 1)),
                               max(0, min(column + dc, self._config.columns - 1)))
             self._show_cursor()
-            x, y = self._anchor(self._selected)
-            width, height = self.canvas.winfo_width(), self.canvas.winfo_height()
-            left, top = self.canvas.canvasx(0), self.canvas.canvasy(0)
-            if x < left or x + self._step > left + width:
-                total = max(width, self._config.columns * self._step + 2 * self._padding)
-                self.canvas.xview_moveto(max(0.0, (x - width / 2) / total))
-            if y < top or y + self._step > top + height:
-                total = max(height, self._config.rows * self._step + 2 * self._padding)
-                self.canvas.yview_moveto(max(0.0, (y - height / 2) / total))
+            self._scroll_to(self._selected)
         return "break"
+
+    def _scroll_to(self, cell: Position) -> None:
+        x, y = self._anchor(cell)
+        width, height = self.canvas.winfo_width(), self.canvas.winfo_height()
+        left, top = self.canvas.canvasx(0), self.canvas.canvasy(0)
+        assert self._config is not None
+        if x < left or x + self._step > left + width:
+            total = max(width, self._config.columns * self._step + 2 * self._padding)
+            self.canvas.xview_moveto(max(0.0, (x - width / 2) / total))
+        if y < top or y + self._step > top + height:
+            total = max(height, self._config.rows * self._step + 2 * self._padding)
+            self.canvas.yview_moveto(max(0.0, (y - height / 2) / total))
 
     def _wheel(self, event: tk.Event, horizontal: bool = False) -> str:
         amount = -1 if event.delta > 0 else 1
@@ -145,6 +151,7 @@ class BoardView(ttk.Frame):
         x, y = max(self._padding, (width - board_w) // 2), max(self._padding, (height - board_h) // 2)
         if (x, y) != self._origin:
             self.canvas.move("cells", x - self._origin[0], y - self._origin[1])
+            self.canvas.move("hint", x - self._origin[0], y - self._origin[1])
             self._origin = x, y
         self.canvas.configure(scrollregion=(0, 0, max(width, content_w), max(height, content_h)))
         self._show_cursor()
@@ -157,6 +164,7 @@ class BoardView(ttk.Frame):
         self._cursor = None
         self._clue_font.configure(size=-max(13, round(step * 0.58)))
         self._symbol_font.configure(size=-max(14, round(step * 0.62)))
+        self._hint_font.configure(size=-max(10, round(step * 0.34)))
         self._recenter()
         gap = max(1, round(self._scale))
         for cell in config.positions():
@@ -178,6 +186,33 @@ class BoardView(ttk.Frame):
             self._create_grid(game.config, step)
         self.canvas.itemconfigure(self._cursor, outline=palette.accent)
         self.draw_cells(game, game.config.positions())
+
+    def show_hint(self, hint: HintPresentation | None, *, focus: bool = False) -> None:
+        self.canvas.delete("hint")
+        if hint is None:
+            return
+        palette = self._palette
+        assert palette is not None
+        targets = hint.safe | hint.mines
+        margin = max(3, round(3 * self._scale))
+        for cells, tag, color, dash, symbol in (
+            (hint.area - targets, "hint-area", palette.muted, (1, 3), ""),
+            (hint.clues, "hint-clue", palette.text, (), ""),
+            (hint.safe, "hint-safe", palette.accent, (), "✓"),
+            (hint.mines, "hint-mine", palette.flag, (4, 2), "×"),
+        ):
+            for cell in sorted(cells):
+                x, y = self._anchor(cell)
+                right, bottom = x + self._step - margin, y + self._step - margin
+                self.canvas.create_rectangle(x + margin, y + margin, right, bottom, outline=color,
+                                             width=max(1, round(2 * self._scale)), dash=dash,
+                                             tags=("hint", tag))
+                if symbol:
+                    self.canvas.create_text(right - 1, y + margin, text=symbol, anchor="ne", fill=color,
+                                            font=self._hint_font, tags=("hint", tag))
+        self.canvas.tag_raise(self._cursor)
+        if focus and (cells_to_show := targets or hint.clues or hint.area):
+            self._scroll_to(min(cells_to_show))
 
     def draw_cells(self, game: Game, positions) -> None:
         palette = self._palette

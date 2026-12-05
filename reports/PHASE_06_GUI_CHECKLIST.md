@@ -29,3 +29,25 @@ The Phase 6 recorded run used mapped Windows Tk windows with Python 3.15.0 and T
 | Windows display scaling | Try Windows display scaling at 100%, 125%, and 150%. Relaunch at each setting and check text, hit targets, sizing, and scroll behavior. | Mapped 100% and simulated 150% through the Tk interpreter, including cell interaction, resize, and scrolling. OS-level 125% and 150% checks pending. | Pending |
 
 [Light theme capture](screenshots/phase_06_light.png) · [Dark theme capture](screenshots/phase_06_dark.png)
+
+## Phase 7 hint checks
+
+The scripted column records mapped Tk exercise on Windows with Python 3.15.0 and Tcl/Tk 9.0.4. The human column is for manual play on a physical display.
+
+| Check | Steps and expected result | Phase 7 scripted result | Human result |
+| --- | --- | --- | --- |
+| Availability | Check Hint while the grid is covered, during generation, during play, and after the game finishes. | Pass. Mapped covered, active, and won states plus automated generation and loss gates. | Pending |
+| Progressive levels | Request a hint and advance twice. Check clue outlines and dotted cells, then the explanation, then the ✓ and × answer marks. Inspect the cells to confirm the same deduction persists. | Pass. Mapped advanced cases and keyboard-driven BASIC case. Closures, marker types, and cell state checked by tests. | Pending |
+| BASIC | Open the left end of a 1 × 5 board with a mine in the second cell. Open the third cell, flag cells two and four, then request a hint. The clue on the left proves the first mine. The middle clue then proves that the fourth cell is safe. | Pass. Both facts and the prerequisite are displayed at answer level. | Pending |
+| SUBSET | Open the center of the 5 × 5 fixture with mines at (1, 1), (1, 3), (1, 5), (3, 1), and (5, 2). Flag (5, 2) and advance through the hint. | Pass. Shows the shared group and residual mine count. | Pending |
+| CSP | Open the center of the 5 × 5 fixture with mines at (1, 3), (1, 4), (2, 1), (2, 5), and (3, 1). Flag (2, 1), (2, 5), and (3, 1). | Pass. Shows the compatible assignments and rules out the opposite values on the marked targets. | Pending |
+| GLOBAL | Open the center of a 5 × 5, five-mine Traditional board with seed 31. Flag (1, 1), (1, 2), (2, 5), and (5, 2). Open (1, 3), (1, 4), (1, 5), and (4, 1). | Pass. Shows regional mine totals and the effect of the total mine count. | Pending |
+| Incorrect flags | In the BASIC example, keep the flag on the fourth cell at level 3. Check the safe symbol and unflag instruction. | Pass. The user flag stays in place. Tests also cover a contradiction that does not identify either flag as wrong. | Pending |
+| Traditional ambiguity | Open the center of a 1 × 3 Traditional board with one mine. Request a hint. | Pass. Complete reasoning reports that no guaranteed move exists and displays no answer marks. | Pending |
+| Dismissal and keyboard | Press H to request and advance the hint. Use Escape to dismiss. Try the Dismiss Hint button and return focus to the board. | Pass. Mapped keyboard and button checks. | Pending |
+| State changes during calculation | Change a flag while the hint is pending. Wait for the earlier reply. | Pass. Scripted worker cancellation and a mapped benchmark with a deliberately delayed valid proof. No stale overlay appears. | Pending |
+| Restart and new game | Restart with an answer visible and start a new game with a hint pending. | Pass. Mapped restart cleared the answer. Controller tests rejected the pending reply after a new game. | Pending |
+| Light and dark themes | Open a hint, switch themes, and check that marks, text, and the current level are visible in both. | Pass. Mapped overlay colors and panel styling changed while the same conclusion stayed active. | Pending |
+| Close with a hint pending | Close the window while a worker is calculating a hint. | Pass. Scripted mapped window close signaled cancellation and the worker exited. | Pending |
+
+Fixture coordinates above use one-based row and column numbering. The test suite constructs fixed layouts for the scripted BASIC, SUBSET, and CSP examples. Physical display scaling and all human hint checks remain pending.

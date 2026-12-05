@@ -1,19 +1,25 @@
 """With a mapped Tk display, exercise the actual Canvas and event loop."""
 
+import gc
 from dataclasses import replace
+from threading import Event
 from time import monotonic, sleep
 
 import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from minesweeper import BoardConfig, BoardPreset, Cell, CellState
+from minesweeper import Board, BoardConfig, BoardPreset, Cell, CellState
 from minesweeper.desktop.app import Application
 from minesweeper.desktop.board_view import board_position, cell_visual
 from minesweeper.desktop.session import AppState
 from minesweeper.desktop.settings import Mode, Settings, ThemeName
 from minesweeper.desktop.theme import DARK, LIGHT
+from minesweeper.desktop.worker import GenerationWorker
 from minesweeper.difficulty import Difficulty
+from minesweeper.hint_presentation import HintLevel
+from minesweeper.hints import HintStatus, find_hint
+from minesweeper.solver_session import view_from_game
 
 
 def test_board_coordinates_and_snapshot_glyphs_without_a_display():
@@ -34,6 +40,8 @@ def test_board_coordinates_and_snapshot_glyphs_without_a_display():
 
 @pytest.fixture
 def tk_root():
+    # Collect callbacks left by prior roots before starting another Tcl interpreter.
+    gc.collect()
     try:
         root = tk.Tk()
     except tk.TclError as error:
@@ -136,4 +144,152 @@ def test_repeated_settings_can_be_closed_before_a_live_generation_request(tk_roo
         wait_for_generation(app)
         assert app.session.state is AppState.WON and app.session.verified
     finally:
+        app.close()
+
+
+def wait_for_hint(app):
+    deadline = monotonic() + 3
+    while app.session.hints.pending is not None and monotonic() < deadline:
+        app.root.update()
+        sleep(0.002)
+    assert app.session.hints.pending is None
+
+
+@pytest.mark.parametrize("technique,mines,flags,extra", [
+    ("SUBSET", ((0, 0), (0, 2), (0, 4), (2, 0), (4, 1)), ((4, 1),), ()),
+    ("CSP", ((0, 2), (0, 3), (1, 0), (1, 4), (2, 0)), ((1, 0), (1, 4), (2, 0)), ()),
+    ("GLOBAL", ((0, 0), (0, 1), (1, 4), (2, 0), (4, 1)),
+     ((0, 0), (0, 1), (1, 4), (4, 1)), ((0, 2), (0, 3), (0, 4), (3, 0))),
+])
+def test_mapped_window_displays_advanced_explanations(tk_root, monkeypatch, technique, mines, flags, extra):
+    layout = Board(BoardConfig(5, 5, 5), frozenset(mines))
+    monkeypatch.setattr(Board, "generate", staticmethod(lambda *_: layout))
+    app = Application(tk_root, Settings(config=layout.config, mode=Mode.TRADITIONAL))
+    try:
+        tk_root.update()
+        click(app, (2, 2))
+        for cell in flags:
+            click(app, cell, button=3)
+        for cell in extra:
+            if app.session.game.cell_at(cell).state is CellState.HIDDEN:
+                click(app, cell)
+        view = view_from_game(app.session.game)
+        app.hint_button.invoke()
+        wait_for_hint(app)
+        clue_items = app.board.canvas.find_withtag("hint-clue")
+        assert clue_items and not app.board.canvas.find_withtag("hint-safe")
+        assert app.session.hints.presentation.level is HintLevel.HIGHLIGHT
+        app.hint_button.invoke()
+        assert technique in app._hint_text.get("1.0", "end")
+        assert not app.board.canvas.find_withtag("hint-safe")
+        app.hint_button.invoke()
+        assert app.session.hints.presentation.level is HintLevel.ANSWER
+        assert app.board.canvas.find_withtag("hint-safe") or app.board.canvas.find_withtag("hint-mine")
+        assert view_from_game(app.session.game) == view
+        assert not app.hint_button.instate(("!disabled",))
+        app.restart_button.invoke()
+        tk_root.update()
+        assert not app.hint_panel.winfo_ismapped() and not app.board.canvas.find_withtag("hint")
+    finally:
+        app.close()
+
+
+def test_mapped_hint_keyboard_theme_incorrect_flag_and_dismissal(tk_root, monkeypatch):
+    layout = Board(BoardConfig(1, 5, 1), frozenset({(0, 1)}))
+    monkeypatch.setattr(Board, "generate", staticmethod(lambda *_: layout))
+    app = Application(tk_root, Settings(config=layout.config, mode=Mode.TRADITIONAL))
+    try:
+        tk_root.update()
+        assert app.hint_button.instate(("disabled",))
+        click(app, (0, 0))
+        click(app, (0, 2))
+        click(app, (0, 1), button=3)
+        click(app, (0, 3), button=3)
+        assert app.hint_button.instate(("!disabled",))
+        app.board.canvas.focus_force()
+        tk_root.update()
+        app.board.canvas.event_generate("<KeyPress-h>")
+        wait_for_hint(app)
+        assert app.session.hints.status is HintStatus.PROVEN_INCORRECT_FLAG
+        assert "Remove its flag" not in app._hint_text.get("1.0", "end")
+        assert not app.board.canvas.find_withtag("hint-safe") and not app.board.canvas.find_withtag("hint-mine")
+        app.board.canvas.event_generate("<KeyPress-h>")
+        app.board.canvas.event_generate("<KeyPress-h>")
+        assert "Remove its flag" in app._hint_text.get("1.0", "end")
+        assert app.session.hints.presentation.safe == {(0, 3)}
+        canvas = app.board.canvas
+        light_overlay = canvas.itemcget(canvas.find_withtag("hint-safe")[0], "outline")
+        app._apply(replace(app.session.settings, theme=ThemeName.DARK))
+        assert canvas.itemcget(canvas.find_withtag("hint-safe")[0], "outline") != light_overlay
+        assert app._hint_text.cget("background") == DARK.surface
+        assert app.session.game.cell_at((0, 3)).state is CellState.FLAGGED
+        canvas.event_generate("<Escape>")
+        tk_root.update()
+        assert not canvas.find_withtag("hint") and not app.hint_panel.winfo_ismapped()
+        click(app, (0, 3), button=3)
+        click(app, (0, 3))
+        assert app.session.state is AppState.WON and app.hint_button.instate(("disabled",))
+    finally:
+        app.close()
+
+
+def test_mapped_traditional_board_displays_verified_ambiguity(tk_root):
+    app = Application(tk_root, Settings(config=BoardConfig(1, 3, 1), seed=0, mode=Mode.TRADITIONAL))
+    try:
+        tk_root.update()
+        click(app, (0, 1))
+        app.hint_button.invoke()
+        wait_for_hint(app)
+        assert app.session.hints.status is HintStatus.PROVEN_AMBIGUITY
+        assert "no guaranteed move" in app._hint_text.get("1.0", "end")
+        assert not app.board.canvas.find_withtag("hint")
+        app.dismiss_hint_button.invoke()
+        tk_root.update()
+        assert not app.hint_panel.winfo_ismapped()
+    finally:
+        app.close()
+
+
+def test_mapped_mutation_and_window_close_cancel_live_worker(tk_root, monkeypatch):
+    layout = Board(BoardConfig(1, 5, 1), frozenset({(0, 1)}))
+    monkeypatch.setattr(Board, "generate", staticmethod(lambda *_: layout))
+    started, stopped, release = Event(), Event(), Event()
+
+    def compute(view, options, *, cancelled):
+        started.set()
+        assert release.wait(3)
+        result = find_hint(view, options, cancelled=cancelled)
+        assert result.status is HintStatus.CANCELLED
+        stopped.set()
+        return result
+
+    worker = GenerationWorker(infer_hint=compute, defer_start=True)
+    app = Application(tk_root, Settings(config=layout.config, mode=Mode.TRADITIONAL), worker=worker)
+    try:
+        tk_root.update()
+        click(app, (0, 0))
+        for close in (False, True):
+            started.clear()
+            stopped.clear()
+            release.clear()
+            app.hint_button.invoke()
+            tk_root.update()
+            assert started.wait(3) and "Finding" in app._hint_text.get("1.0", "end")
+            if close:
+                app.close()
+            else:
+                click(app, (0, 1), button=3)
+                assert not app.hint_panel.winfo_ismapped()
+            release.set()
+            assert stopped.wait(3)
+            deadline = monotonic() + 3
+            while worker.busy and monotonic() < deadline:
+                sleep(0.001)
+            assert not worker.busy
+            if not close:
+                app.session.poll()
+                assert app.session.hints.stale_results == 1
+                assert not app.board.canvas.find_withtag("hint")
+    finally:
+        release.set()
         app.close()

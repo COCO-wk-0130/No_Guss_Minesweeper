@@ -12,8 +12,10 @@ from ..difficulty import Difficulty
 from ..game import CellState, Game, GameState, Opening
 from ..generation_diagnostics import RejectionReason
 from ..generator import GenerationOptions, GenerationStatus
+from ..hints import HintOptions
+from .hint_session import HintSession, HintStatistics, HintWorker
 from .settings import Mode, Settings
-from .worker import GenerationProgress, GenerationRequest, WorkerMessage
+from .worker import GenerationProgress, GenerationRequest, HintFinished, WorkerMessage
 
 
 class AppState(Enum):
@@ -24,7 +26,7 @@ class AppState(Enum):
     LOST = auto()
 
 
-class Worker(Protocol):
+class Worker(HintWorker, Protocol):
     def submit(self, request: GenerationRequest) -> bool: ...
     def poll(self) -> list[WorkerMessage]: ...
     def cancel(self) -> None: ...
@@ -41,6 +43,7 @@ class PlayStatistics:
     flags: int
     outcome: AppState
     generation_seconds: float
+    hints: HintStatistics
 
 
 _STATES = {GameState.READY: AppState.READY, GameState.ACTIVE: AppState.PLAYING,
@@ -48,13 +51,17 @@ _STATES = {GameState.READY: AppState.READY, GameState.ACTIVE: AppState.PLAYING,
 
 
 class GameSession:
-    def __init__(self, worker: Worker, settings: Settings = Settings(), *, clock: Callable[[], float] = monotonic) -> None:
+    def __init__(
+        self, worker: Worker, settings: Settings = Settings(), *,
+        clock: Callable[[], float] = monotonic, hint_options: HintOptions = HintOptions(),
+    ) -> None:
         self.worker = worker
         self.settings = settings
         self._clock = clock
         self._request: GenerationRequest | None = None
         self._request_number = 0
         self._closed = False
+        self.hints = HintSession(worker, hint_options)
         self._reset_seeds()
         self.new_game()
 
@@ -91,7 +98,10 @@ class GameSession:
             return None
         return PlayStatistics(self.game.config, self.settings.difficulty, self.verified_difficulty,
                               self.elapsed, self._reveal_actions, self.game.flags_placed, self.state,
-                              self.generation_seconds)
+                              self.generation_seconds, self.hints.statistics)
+
+    def request_hint(self) -> bool:
+        return not self._closed and self.state is AppState.PLAYING and self.hints.request(self.game)
 
     def configure(self, settings: Settings) -> None:
         new_choices = settings.game_choices != self.settings.game_choices
@@ -104,6 +114,7 @@ class GameSession:
 
     def new_game(self) -> None:
         self.cancel_generation()
+        self.hints.invalidate(new_game=True)
         self._game_seed = self._take_seed()
         self.game = Game(self.settings.config, seed=self._game_seed)
         self.verified = False
@@ -120,10 +131,12 @@ class GameSession:
         if self._closed or self.state is AppState.GENERATING or self.game.opening is None:
             return False
         self.game = self.game.restart()
+        self.hints.invalidate(new_game=True)
         self._start_play()
         return True
 
     def _start_play(self) -> None:
+        self.hints.invalidate()
         self._reveal_actions = 1
         self._started = self._clock() if self.game.state is GameState.ACTIVE else None
         self._ended = None
@@ -151,6 +164,7 @@ class GameSession:
             return changed
         changed = self.game.chord(position) if cell.state is CellState.REVEALED else self.game.reveal(position)
         if changed:
+            self.hints.invalidate()
             self._reveal_actions += 1
             self._finish_if_needed()
         return changed
@@ -159,8 +173,12 @@ class GameSession:
         if self._closed or self.state not in (AppState.READY, AppState.PLAYING):
             return False
         if self.game.cell_at(position).state is CellState.FLAGGED:
-            return self.game.unflag(position)
-        return self.game.flag(position)
+            changed = self.game.unflag(position)
+        else:
+            changed = self.game.flag(position)
+        if changed:
+            self.hints.invalidate()
+        return changed
 
     def _submit(self, position: Position) -> None:
         flags = frozenset(cell for cell in self.game.config.positions()
@@ -173,7 +191,7 @@ class GameSession:
         )
         started = self._clock()
         if not self.worker.submit(request):
-            self.status = "Previous generation is stopping. Try again in a moment."
+            self.status = "Previous calculation is stopping. Try again in a moment."
             return
         self._request = request
         self._generation_started = started
@@ -193,6 +211,10 @@ class GameSession:
         """Adopt a completed current request. Return whether the board was replaced."""
         replaced = False
         for message in self.worker.poll():
+            if isinstance(message, HintFinished):
+                self.hints.accept(message, active=not self._closed and self.state is AppState.PLAYING,
+                                  verified=self.verified)
+                continue
             request = self._request
             if self._closed or request is None or request.request_id != message.request_id:
                 continue
@@ -237,5 +259,6 @@ class GameSession:
 
     def close(self) -> None:
         self._closed = True
+        self.hints.invalidate()
         self._request = None
         self.worker.close()
