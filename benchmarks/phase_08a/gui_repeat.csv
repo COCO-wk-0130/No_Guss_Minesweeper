@@ -1,0 +1,132 @@
+workload,configuration,trial,metric,observation,milliseconds
+render,small,0,initial board,0,12.142499967012554
+render,small,0,full redraw,0,4.9628999549895525
+render,small,0,single update,0,0.4626000300049782
+render,small,0,whole-board flood render,0,4.984900006093085
+idle app,small,0,pointer input to render,0,6.532000028528273
+idle app,small,0,close to window destruction,0,4.842299968004227
+idle app,small,0,close to worker exit,0,4.8457999946549535
+ordinary generation,small,0,input to generating status,0,0.33000000985339284
+ordinary generation,small,0,generation to UI result,0,11.482700007036328
+ordinary generation,small,0,verified generation core,0,4.238400026224554
+render,medium,0,initial board,0,23.97949999431148
+render,medium,0,full redraw,0,10.011299978941679
+render,medium,0,single update,0,0.27740001678466797
+render,medium,0,whole-board flood render,0,7.283099985215813
+idle app,medium,0,pointer input to render,0,7.962799980305135
+idle app,medium,0,close to window destruction,0,6.247999961487949
+idle app,medium,0,close to worker exit,0,6.251399987377226
+ordinary generation,medium,0,20 ms heartbeat interval,0,39.694500039331615
+ordinary generation,medium,0,input to generating status,0,0.3535000141710043
+ordinary generation,medium,0,generation to UI result,0,53.14989999169484
+ordinary generation,medium,0,verified generation core,0,30.27970000403002
+render,large,0,initial board,0,40.01940001035109
+render,large,0,full redraw,0,18.427299975883216
+render,large,0,single update,0,0.3276999923400581
+render,large,0,whole-board flood render,0,14.93460003985092
+idle app,large,0,pointer input to render,0,6.133300019428134
+idle app,large,0,close to window destruction,0,5.943899974226952
+idle app,large,0,close to worker exit,0,5.945799988694489
+ordinary generation,large,0,20 ms heartbeat interval,0,85.89530002791435
+ordinary generation,large,0,20 ms heartbeat interval,1,65.26249996386468
+ordinary generation,large,0,20 ms heartbeat interval,2,34.193300001788884
+ordinary generation,large,0,input to generating status,0,0.4618000239133835
+ordinary generation,large,0,generation to UI result,0,208.20069999899715
+ordinary generation,large,0,verified generation core,0,133.06500000180677
+cancel generation,large,0,20 ms heartbeat interval,0,50.090699980501086
+cancel generation,large,0,20 ms heartbeat interval,1,31.556100002489984
+cancel generation,large,0,input to generating status,0,0.4520999500527978
+cancel generation,large,0,100 ms cancel callback offset,0,174.34669996146113
+cancel generation,large,0,cancel to READY,0,0.9559000027365983
+cancel generation,large,0,cancel to worker exit,0,1.0192000190727413
+close during generation,large,0,pointer input to render,0,160.57240002555773
+close during generation,large,0,close to window destruction,0,6.208100006915629
+close during generation,large,0,close to worker exit,0,6.215900008101016
+render,small,1,initial board,0,8.807800011709332
+render,small,1,full redraw,0,4.361599974799901
+render,small,1,single update,0,0.24019996635615826
+render,small,1,whole-board flood render,0,2.626199973747134
+idle app,small,1,pointer input to render,0,6.772099994122982
+idle app,small,1,close to window destruction,0,4.4652000069618225
+idle app,small,1,close to worker exit,0,4.466900019906461
+ordinary generation,small,1,input to generating status,0,0.28199999360367656
+ordinary generation,small,1,generation to UI result,0,11.22179999947548
+ordinary generation,small,1,verified generation core,0,4.145699960645288
+render,medium,1,initial board,0,22.043799981474876
+render,medium,1,full redraw,0,10.706699977163225
+render,medium,1,single update,0,0.2264000358991325
+render,medium,1,whole-board flood render,0,6.8799000000581145
+idle app,medium,1,pointer input to render,0,6.002300011459738
+idle app,medium,1,close to window destruction,0,5.722699977923185
+idle app,medium,1,close to worker exit,0,5.724099988583475
+ordinary generation,medium,1,20 ms heartbeat interval,0,40.89539998676628
+ordinary generation,medium,1,20 ms heartbeat interval,1,20.831100002396852
+ordinary generation,medium,1,input to generating status,0,0.35849999403581023
+ordinary generation,medium,1,generation to UI result,0,82.70599995739758
+ordinary generation,medium,1,verified generation core,0,31.14620002452284
+render,large,1,initial board,0,40.17210000893101
+render,large,1,full redraw,0,20.32790001248941
+render,large,1,single update,0,0.2953999792225659
+render,large,1,whole-board flood render,0,13.181099959183484
+idle app,large,1,pointer input to render,0,5.826100008562207
+idle app,large,1,close to window destruction,0,5.597799958195537
+idle app,large,1,close to worker exit,0,5.598999967332929
+ordinary generation,large,1,20 ms heartbeat interval,0,64.72110003232956
+ordinary generation,large,1,20 ms heartbeat interval,1,63.77670000074431
+ordinary generation,large,1,20 ms heartbeat interval,2,26.184900023508817
+ordinary generation,large,1,input to generating status,0,0.4881999921053648
+ordinary generation,large,1,generation to UI result,0,195.39730000542477
+ordinary generation,large,1,verified generation core,0,135.89200004935265
+cancel generation,large,1,20 ms heartbeat interval,0,48.26300003333017
+cancel generation,large,1,20 ms heartbeat interval,1,92.92219998314977
+cancel generation,large,1,input to generating status,0,0.48749998677521944
+cancel generation,large,1,100 ms cancel callback offset,0,141.2415000377223
+cancel generation,large,1,cancel to READY,0,0.490899954456836
+cancel generation,large,1,cancel to worker exit,0,19.47279996238649
+close during generation,large,1,pointer input to render,0,113.93110000062734
+close during generation,large,1,close to window destruction,0,6.1713000177405775
+close during generation,large,1,close to worker exit,0,6.177700008265674
+render,small,2,initial board,0,11.25580002553761
+render,small,2,full redraw,0,5.0688000046648085
+render,small,2,single update,0,0.22639997769147158
+render,small,2,whole-board flood render,0,2.577600011136383
+idle app,small,2,pointer input to render,0,5.848100001458079
+idle app,small,2,close to window destruction,0,5.1448000012896955
+idle app,small,2,close to worker exit,0,5.1509999902918935
+ordinary generation,small,2,input to generating status,0,0.31400000443682075
+ordinary generation,small,2,generation to UI result,0,11.985099990852177
+ordinary generation,small,2,verified generation core,0,4.159800009801984
+render,medium,2,initial board,0,21.923299995251
+render,medium,2,full redraw,0,10.227799997664988
+render,medium,2,single update,0,0.2245999639853835
+render,medium,2,whole-board flood render,0,6.722900026943535
+idle app,medium,2,pointer input to render,0,8.56970000313595
+idle app,medium,2,close to window destruction,0,5.6662000133655965
+idle app,medium,2,close to worker exit,0,5.669099977239966
+ordinary generation,medium,2,20 ms heartbeat interval,0,41.992600017692894
+ordinary generation,medium,2,input to generating status,0,0.3301000106148422
+ordinary generation,medium,2,generation to UI result,0,44.66860002139583
+ordinary generation,medium,2,verified generation core,0,32.36980002839118
+render,large,2,initial board,0,38.63840003032237
+render,large,2,full redraw,0,19.031600037124008
+render,large,2,single update,0,0.25049998657777905
+render,large,2,whole-board flood render,0,13.062399986665696
+idle app,large,2,pointer input to render,0,4.975699994247407
+idle app,large,2,close to window destruction,0,4.9507999792695045
+idle app,large,2,close to worker exit,0,4.951899987645447
+ordinary generation,large,2,20 ms heartbeat interval,0,60.028000036254525
+ordinary generation,large,2,20 ms heartbeat interval,1,45.88639998110011
+ordinary generation,large,2,20 ms heartbeat interval,2,46.22650000965223
+ordinary generation,large,2,20 ms heartbeat interval,3,23.13689998118207
+ordinary generation,large,2,input to generating status,0,0.4744000034406781
+ordinary generation,large,2,generation to UI result,0,195.4177000443451
+ordinary generation,large,2,verified generation core,0,139.68810002552345
+cancel generation,large,2,20 ms heartbeat interval,0,50.64730002777651
+cancel generation,large,2,20 ms heartbeat interval,1,46.56350001459941
+cancel generation,large,2,input to generating status,0,0.42210001265630126
+cancel generation,large,2,100 ms cancel callback offset,0,112.63089999556541
+cancel generation,large,2,cancel to READY,0,1.0817000293172896
+cancel generation,large,2,cancel to worker exit,0,1.0989000438712537
+close during generation,large,2,pointer input to render,0,87.29820000007749
+close during generation,large,2,close to window destruction,0,5.890199972782284
+close during generation,large,2,close to worker exit,0,5.940200004260987

@@ -1,0 +1,2 @@
+revision,platform,python,architecture,logical_processors,hash_seed,suite,budget,diagnostics,subset_checks,component_size,search_nodes,global_work,diagnostic_components
+d9548f5269e0c5777ca49e784534272d0e5dfca9,Windows-11-10.0.26200-SP0,3.15.0,AMD64,28,17,profile,both,1,5000,64,100000,100000,1000
