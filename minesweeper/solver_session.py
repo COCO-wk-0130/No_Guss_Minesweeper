@@ -13,6 +13,9 @@ from .solver import Deduction, SolverView, deduce
 from .solver_limits import LimitKind, SolverLimits, WorkBudget, check_cancellation
 
 
+_ENGINE_CELL_AT = Game.cell_at
+
+
 class SolverStatus(Enum):
     SOLVED = auto()
     STALLED = auto()
@@ -39,7 +42,14 @@ class SolverResult:
 
 
 def view_from_game(game: Game, confirmed_mines: Iterable[Position] = ()) -> SolverView:
-    """Copy the public cell states into a view for inference."""
+    """Copy player-visible information into an immutable, validated view."""
+    if type(game) is Game and getattr(game.cell_at, "__func__", None) is _ENGINE_CELL_AT:
+        config = game.config
+        revealed, flags = game._visible_clues_and_flags()
+        hidden = frozenset(config.positions()).difference(revealed)
+        return SolverView(config, revealed, hidden, flags, frozenset(confirmed_mines))
+
+    # Preserve the public cell-reader contract for alternate or instrumented games.
     revealed: dict[Position, int] = {}
     hidden: set[Position] = set()
     flags: set[Position] = set()

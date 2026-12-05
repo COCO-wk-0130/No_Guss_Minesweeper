@@ -79,7 +79,7 @@ def clue_neighbors(
     view: SolverView, source: Position,
 ) -> tuple[tuple[Position, ...], tuple[Position, ...], tuple[Position, ...]]:
     """Return neighbors, confirmed neighbors, and unresolved neighbors in row-major order."""
-    neighbors = tuple(view.config.neighbors(source))
+    neighbors = view.config.neighbor_positions(source)
     confirmed = tuple(cell for cell in neighbors if cell in view.confirmed_mines)
     unresolved = tuple(
         cell for cell in neighbors if cell in view.hidden and cell not in view.confirmed_mines

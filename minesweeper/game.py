@@ -109,6 +109,15 @@ class Game:
             return Cell(CellState.FLAGGED)
         return Cell(CellState.HIDDEN)
 
+    def _visible_clues_and_flags(self) -> tuple[dict[Position, int], frozenset[Position]]:
+        """Copy visible clues and flags for the solver-view adapter."""
+        if self._state is GameState.LOST:
+            raise ValueError("A solver view cannot include an exploded cell.")
+        board = self._board
+        clues = ({cell: board.adjacent_mines(cell) for cell in sorted(self._revealed)}
+                 if board is not None else {})
+        return clues, frozenset(self._flags)
+
     def display_cell_at(self, position: Position) -> Cell:
         """Expose mine locations and incorrect flags only after a loss."""
         cell = self.cell_at(position)

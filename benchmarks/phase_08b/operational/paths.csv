@@ -1,0 +1,11 @@
+sample_id,configuration,cohort,rows,columns,mines,start,row,column,seed,request_id,candidate_seed,layout_id,wrong_flag,different_path,canonical_action_count,alternate_action_count,alternate_action_id,outcome,rounds,removed_flags,late_hint,late_technique,seconds
+small/center/0,small,historical,9,9,10,center,4,4,0,default/small/center/0/ANY,0,8189d42311448d46,"(8, 8)",1,8,6,c67977432f0940a9,WON,8,1,CONTRADICTORY_ASSUMPTIONS,,0.0033887000172398984
+small/edge/1,small,historical,9,9,10,edge,0,4,1,default/small/edge/1/ANY,1,9a37f37ed4b1f8a7,"(8, 5)",1,23,23,de19062909a41409,WON,25,1,HINT_AVAILABLE,BASIC,0.007958400005009025
+small/corner/2,small,historical,9,9,10,corner,0,0,2,default/small/corner/2/ANY,2,1c08a0252782587b,"(8, 8)",1,22,21,d48e445a03e008e4,WON,21,1,HINT_AVAILABLE,BASIC,0.006610499985981733
+medium/center/0,medium,historical,16,16,40,center,8,8,0,default/medium/center/0/ANY,0,c82b45afea5f767d,"(15, 15)",1,97,109,acb40f5527056976,WON,110,1,HINT_AVAILABLE,BASIC,0.07008979999227449
+medium/edge/1,medium,historical,16,16,40,edge,0,8,1,default/medium/edge/1/ANY,10499958131665514997,6277d39ecf1c38fb,"(15, 15)",1,73,72,cfac6b7e682f34f2,WON,74,1,HINT_AVAILABLE,BASIC,0.060238400008529425
+medium/corner/2,medium,historical,16,16,40,corner,0,0,2,default/medium/corner/2/ANY,15921556852572072307,907fcf2da9077e26,"(15, 15)",1,72,71,6418aeb000b2f7fa,WON,72,1,HINT_AVAILABLE,BASIC,0.1259552999981679
+large/center/0,large,historical,16,30,99,center,8,15,0,default/large/center/0/ANY,0,80e9cc39444d20ba,"(15, 29)",1,225,220,052f805680be7d18,WON,226,1,HINT_AVAILABLE,BASIC,0.49553709995234385
+large/edge/1,large,historical,16,30,99,edge,0,15,1,default/large/edge/1/ANY,7002664860023442459,46ef8c2bb7be89c8,"(15, 29)",1,207,198,df8652b166d7b934,WON,200,1,HINT_AVAILABLE,BASIC,0.43723290000343695
+large/corner/2,large,historical,16,30,99,corner,0,0,2,default/large/corner/2/ANY,6714881033235767365,63223f6eddcce977,"(15, 29)",1,193,192,aa4b9c6ac1e807ab,WON,203,1,HINT_AVAILABLE,BASIC,0.22844189999159425
+rectangle/custom/81021,rectangle,custom,6,11,17,custom,0,5,81021,default/rectangle/custom/81021/ANY,2752183018516505803,c7ad2cdb65f98bdf,"(5, 10)",1,41,41,205cb703331737b2,WON,43,1,HINT_AVAILABLE,BASIC,0.009191300021484494

@@ -1,0 +1,8 @@
+file,expected_rows,observed_rows,unmatched_rows,changed_rows,first_difference
+engine_sweep.csv,1,1,0,0,
+reference.csv,6,6,0,0,
+solver.csv,128,128,0,0,
+generation.csv,100,100,0,0,
+candidates.csv,491,491,0,0,
+hints.csv,576,576,0,0,
+paths.csv,10,10,0,0,

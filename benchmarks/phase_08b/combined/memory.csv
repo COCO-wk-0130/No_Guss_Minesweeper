@@ -1,0 +1,5 @@
+workload,requests,traced_retained_bytes,traced_peak_bytes
+solver,3,10064,192335
+verification,3,56,137728
+generation,3,8472,256051
+hints,12,1592,245894

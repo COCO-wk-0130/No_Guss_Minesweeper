@@ -22,7 +22,7 @@ from minesweeper.difficulty import Difficulty, evaluate_difficulty
 from minesweeper.generation_diagnostics import CORRECTNESS_FAILURES, DiagnosticLimits, describe_ambiguity
 from minesweeper.generator import GenerationOptions, GenerationStatus, generate
 from minesweeper.hint_presentation import HintLevel, present_hint
-from minesweeper.hints import find_hint
+from minesweeper.hints import HintOptions, find_hint
 from minesweeper.proof_checker import ProofChecker
 from minesweeper.solution_trace import invalid_claim_count, verify_trace
 from minesweeper.solver_limits import SolverLimits
@@ -93,7 +93,7 @@ def trace_id(trace) -> str:
                                for batch in trace))
 
 
-def solver_rows():
+def solver_rows(*, detailed: bool = False):
     for sample in (*standard_samples(solver=True), *custom_samples()):
         layout = Board.generate(sample.config, sample.first, Random(sample.seed))
         for capability in SolverCapability:
@@ -119,7 +119,7 @@ def solver_rows():
                 detail = describe_ambiguity(run, DIAGNOSTICS)
                 diagnostic_ms = (perf_counter() - started) * 1000
                 odds, sizes = len(detail.exact_fifty_fifty_pairs), ";".join(map(str, detail.component_sizes))
-            yield dict(sample.fields(), capability=capability.name, layout_id=layout_id(layout),
+            row = dict(sample.fields(), capability=capability.name, layout_id=layout_id(layout),
                        status=run.status.name, rounds=len(run.rounds), deductions=len(run.deductions),
                        trace_id=trace_id(run.rounds), revealed=len(view_from_game(game).revealed),
                        search_nodes=sum(component.nodes for component in run.component_results),
@@ -128,6 +128,14 @@ def solver_rows():
                        solver_ms=solver_ms, verify_ms=verified_ms, ambiguity_verify_ms=ambiguity_verify_ms,
                        diagnostics_ms=diagnostic_ms,
                        fifty_fifty_pairs=odds, ambiguous_sizes=sizes, invalid=invalid)
+            if detailed:
+                row.update(
+                    proof_id=stable_digest(run.rounds),
+                    search_id=stable_digest(tuple((part.component, part.proof, part.nodes, part.assignments_examined,
+                                                   part.limit, part.limit_kind) for part in run.component_results)),
+                    ambiguity_id=stable_digest(run.ambiguity_proof), confirmed_id=stable_digest(sorted(run.confirmed_mines)),
+                )
+            yield row
 
 
 def audit_accepted(sample: Sample, difficulty: Difficulty, result) -> tuple[Board, float]:
@@ -158,10 +166,11 @@ def audit_accepted(sample: Sample, difficulty: Difficulty, result) -> tuple[Boar
     return layout, (perf_counter() - started) * 1000
 
 
-def generation_rows(budgets: tuple[str, ...], diagnostics: bool):
+def generation_rows(budgets: tuple[str, ...], diagnostics: bool, *, detailed: bool = False, samples=None):
     requests, candidates, paths = [], [], []
+    samples = tuple(samples) if samples is not None else (*standard_samples(), *custom_samples())
     for budget in budgets:
-        for sample in (*standard_samples(), *custom_samples()):
+        for sample in samples:
             difficulties = tuple(Difficulty) if sample.cohort != "custom" else (Difficulty.ANY, Difficulty.EASY)
             for difficulty in difficulties:
                 request_id = f"{budget}/{sample.sample_id}/{difficulty.name}"
@@ -195,6 +204,8 @@ def generation_rows(budgets: tuple[str, ...], diagnostics: bool):
                     limits=rejected["COMPUTATIONAL_LIMIT"], timeouts=rejected["EXECUTION_TIMEOUT"],
                     unclassified=rejected["DIFFICULTY_UNRESOLVED"], invalid_accepted=0, incorrect_difficulty=0,
                 ))
+                if detailed:
+                    requests[-1]["proof_id"] = stable_digest(accepted.trace) if accepted else ""
                 for record in result.candidates:
                     ambiguity = record.ambiguity
                     outcomes = record.difficulty_outcomes
@@ -217,6 +228,8 @@ def generation_rows(budgets: tuple[str, ...], diagnostics: bool):
                         evaluation_ms=record.difficulty_evaluation_seconds * 1000,
                         diagnostics_ms=record.diagnostic_seconds * 1000, diagnostic_error=record.diagnostic_error or "",
                     ))
+                    if detailed:
+                        candidates[-1]["ambiguity_id"] = stable_digest(ambiguity) if ambiguity else ""
                 if (budget == "default" and layout and accepted.trace and difficulty is Difficulty.ANY
                         and sample.cohort != "holdout"):
                     paths.append(path_row(sample, layout, accepted, request_id))
@@ -308,7 +321,7 @@ def holdout_hint_cases():
                             seed, sample.seed, evaluation.result.rounds)
 
 
-def hint_rows(case, cohort):
+def hint_rows(case, cohort, *, detailed: bool = False, options: HintOptions = HintOptions()):
     for stage, game in phase_07.snapshots(case):
         original = view_from_game(game)
         reference = phase_07.reference(original)
@@ -320,7 +333,8 @@ def hint_rows(case, cohort):
             current = flags
             started = perf_counter()
             view = view_from_game(game)
-            result = find_hint(view)
+            snapshot_ms = (perf_counter() - started) * 1000 if detailed else 0.0
+            result = find_hint(view, options)
             safe = mined = frozenset()
             if result.hint:
                 present_hint(view, result.hint, HintLevel.HIGHLIGHT)
@@ -333,7 +347,7 @@ def hint_rows(case, cohort):
             if cohort == "holdout" or case.difficulty != "traditional":
                 require(not result.proven_ambiguity, "A verified board returned proven ambiguity.", view, result)
             hint = result.hint
-            yield dict(
+            row = dict(
                 sample_id=f"{cohort}/{case.preset}/{case.difficulty}/{case.start}/{case.seed}/{stage}/{variant}",
                 cohort=cohort, configuration=case.preset, difficulty=case.difficulty, start=case.start,
                 seed=case.seed, master_seed=case.master_seed, row=case.first[0], column=case.first[1],
@@ -347,6 +361,10 @@ def hint_rows(case, cohort):
                 inference_ms=result.inference_seconds * 1000, verify_ms=result.verification_seconds * 1000,
                 flag_ms=result.flag_seconds * 1000, core_ms=elapsed * 1000,
             )
+            if detailed:
+                row.update(snapshot_ms=snapshot_ms, proof_id=stable_digest(hint.steps) if hint else "",
+                           flag_conflict=result.contradictory_flags)
+            yield row
         phase_07.apply_flags(game, current, original.flags)
 
 
