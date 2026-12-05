@@ -1,6 +1,6 @@
 """Generate fixed layouts and accept only a replayable logical solution."""
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from enum import Enum, auto
 from math import isfinite
@@ -17,7 +17,7 @@ from .generation_diagnostics import (
 )
 from .global_constraints import GlobalProof
 from .solution_trace import SolutionTrace, TraceVerificationError, invalid_solver_output, verify_trace
-from .solver_limits import LimitKind, LimitReached, SolverLimits
+from .solver_limits import CancellationRequested, LimitKind, LimitReached, SolverLimits, check_cancellation
 from .solver_session import SolverResult, SolverStatus, solve
 
 
@@ -26,6 +26,7 @@ class GenerationStatus(Enum):
     ATTEMPT_LIMIT = auto()
     EXECUTION_TIMEOUT = auto()
     CORRECTNESS_FAILURE = auto()
+    CANCELLED = auto()
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,7 +116,8 @@ class _Attempt:
     ambiguity_proof: GlobalProof | None
 
 
-def _check_deadline(deadline: float | None) -> None:
+def _check_deadline(deadline: float | None, cancelled: Callable[[], bool] | None) -> None:
+    check_cancellation(cancelled)
     if deadline is not None and perf_counter() >= deadline:
         raise LimitReached("Generation deadline reached before acceptance.", LimitKind.TIMEOUT)
 
@@ -135,12 +137,14 @@ def _try_candidate(
     capability = options.capability
     reason = detail = None
     solver_seconds = verification_seconds = 0.0
+    cancelled = options.solver_limits.cancelled
     try:
+        check_cancellation(cancelled)
         layout = Board.generate(config, first_click, Random(candidate_seed))
-        _check_deadline(deadline)
+        _check_deadline(deadline, cancelled)
         if options.difficulty is Difficulty.ANY:
             game = Game.from_layout(layout, first_click, initial_flags=initial_flags)
-            _check_deadline(deadline)
+            _check_deadline(deadline, cancelled)
             started = perf_counter()
             try:
                 result = solve(game, capability, limits=options.solver_limits.within_deadline(deadline, started))
@@ -169,7 +173,7 @@ def _try_candidate(
                     reason = RejectionReason.DIFFICULTY_BELOW if minimum < requested else RejectionReason.DIFFICULTY_ABOVE
                     detail = f"Candidate is {evaluation.difficulty.value}. Requested {options.difficulty.value}."
         if reason is None:
-            _check_deadline(deadline)
+            _check_deadline(deadline, cancelled)
             if result is None or (game is not None and game.state is not GameState.WON):
                 raise TraceVerificationError("The solver reported a win before revealing all safe cells.")
             started = perf_counter()
@@ -179,12 +183,14 @@ def _try_candidate(
                              initial_flags=initial_flags)
             finally:
                 verification_seconds = perf_counter() - started
-            _check_deadline(deadline)
+            _check_deadline(deadline, cancelled)
             player_game = Game.from_layout(layout, first_click, initial_flags=initial_flags)
-            _check_deadline(deadline)
+            _check_deadline(deadline, cancelled)
             accepted = AcceptedBoard(player_game, candidate_seed, result.rounds, initial_flags,
                                      evaluation.difficulty if evaluation is not None else None)
 
+    except CancellationRequested:
+        raise
     except TraceVerificationError as error:
         reason, detail = RejectionReason.TRACE_VERIFICATION_FAILED, str(error)
     except LimitReached as error:
@@ -230,6 +236,8 @@ def generate(
     *,
     options: GenerationOptions = GenerationOptions(),
     initial_flags: Iterable[Position] = (),
+    cancelled: Callable[[], bool] | None = None,
+    on_attempt: Callable[[int], None] | None = None,
 ) -> GenerationResult:
     """Try bounded seeded candidates and return a fresh game only after proof replay."""
     config.validate_position(first_click)
@@ -242,17 +250,29 @@ def generate(
         raise ValueError("The starting cell cannot be flagged.")
     started = perf_counter()
     deadline = None if options.max_seconds is None else started + options.max_seconds
+    if cancelled is not None:
+        options = replace(options, solver_limits=replace(options.solver_limits, cancelled=cancelled),
+                          verification_limits=replace(options.verification_limits, cancelled=cancelled))
     seeds = Random(master_seed)
     records: list[CandidateRecord] = []
     pending: list[tuple[int, GlobalProof]] = []
     accepted = None
     status = GenerationStatus.ATTEMPT_LIMIT
     for attempt in range(1, options.max_attempts + 1):
+        if cancelled is not None and cancelled():
+            status = GenerationStatus.CANCELLED
+            break
         if deadline is not None and perf_counter() >= deadline:
             status = GenerationStatus.EXECUTION_TIMEOUT
             break
         candidate_seed = master_seed if attempt == 1 else seeds.getrandbits(64)
-        evaluation = _try_candidate(config, first_click, master_seed, candidate_seed, attempt, options, deadline, flags)
+        if on_attempt is not None:
+            on_attempt(attempt)
+        try:
+            evaluation = _try_candidate(config, first_click, master_seed, candidate_seed, attempt, options, deadline, flags)
+        except CancellationRequested:
+            status = GenerationStatus.CANCELLED
+            break
         if options.detailed_diagnostics and evaluation.ambiguity_proof is not None:
             pending.append((len(records), evaluation.ambiguity_proof))
         records.append(evaluation.record)
@@ -269,6 +289,8 @@ def generate(
     generation_seconds = perf_counter() - started
     # Diagnose only after generation so reporting cannot change selection or use its deadline.
     for index, proof in pending:
+        if cancelled is not None and cancelled():
+            break
         diagnostic_start = perf_counter()
         try:
             details = describe_ambiguity(
@@ -279,5 +301,7 @@ def generate(
         except Exception as error:
             records[index] = replace(records[index], diagnostic_error=f"{type(error).__name__}: {error}",
                                      diagnostic_seconds=perf_counter() - diagnostic_start)
+    if cancelled is not None and cancelled():
+        status, accepted = GenerationStatus.CANCELLED, None
     return GenerationResult(status, accepted, tuple(records), generation_seconds,
                             sum(record.diagnostic_seconds for record in records))

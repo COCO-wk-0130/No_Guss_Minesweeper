@@ -68,6 +68,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         GenerationStatus.ATTEMPT_LIMIT: "Reached the attempt limit.",
         GenerationStatus.EXECUTION_TIMEOUT: "Reached the generation time limit.",
         GenerationStatus.CORRECTNESS_FAILURE: "Generation could not verify the candidate.",
+        GenerationStatus.CANCELLED: "Generation was cancelled.",
     }
     print("Use reveal ROW COLUMN, flag ROW COLUMN, unflag ROW COLUMN, or quit.")
     print("Row and column numbers start at 1.")

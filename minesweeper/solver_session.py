@@ -10,7 +10,7 @@ from .constraint_search import ComponentResult
 from .game import CellState, Game, GameState
 from .global_constraints import GlobalProof
 from .solver import Deduction, SolverView, deduce
-from .solver_limits import LimitKind, SolverLimits, WorkBudget
+from .solver_limits import LimitKind, SolverLimits, WorkBudget, check_cancellation
 
 
 class SolverStatus(Enum):
@@ -80,6 +80,7 @@ def solve(
                             tuple(components), limit, ambiguity_proof, limit_kind)
 
     while game.state is not GameState.LOST:
+        check_cancellation(limits.cancelled)
         view = view_from_game(game, confirmed)
         if not view.revealed or game.state is GameState.WON:
             result = deduce(view)

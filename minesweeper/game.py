@@ -24,6 +24,8 @@ class CellState(Enum):
     FLAGGED = auto()
     REVEALED = auto()
     EXPLODED = auto()
+    MINE = auto()
+    WRONG_FLAG = auto()
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,6 +34,12 @@ class Cell:
 
     state: CellState
     adjacent_mines: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Opening:
+    position: Position
+    flags: frozenset[Position]
 
 
 class Game:
@@ -43,6 +51,7 @@ class Game:
         self._config = config
         self._random = Random(seed)
         self._board: Board | None = None
+        self._opening: Opening | None = None
         self._flags: set[Position] = set()
         self._revealed: set[Position] = set()
         self._state = GameState.READY
@@ -77,6 +86,17 @@ class Game:
     def flags_placed(self) -> int:
         return len(self._flags)
 
+    @property
+    def opening(self) -> Opening | None:
+        """The original player-visible starting conditions, once a layout exists."""
+        return self._opening
+
+    def restart(self) -> "Game":
+        """Replay the original reveal on the same immutable layout."""
+        if self._board is None or self._opening is None:
+            raise ValueError("Reveal a cell before restarting a board.")
+        return self.from_layout(self._board, self._opening.position, initial_flags=self._opening.flags)
+
     def cell_at(self, position: Position) -> Cell:
         """Read a cell without disclosing unrevealed counts or mines."""
         self.config.validate_position(position)
@@ -88,6 +108,17 @@ class Game:
         if position in self._flags:
             return Cell(CellState.FLAGGED)
         return Cell(CellState.HIDDEN)
+
+    def display_cell_at(self, position: Position) -> Cell:
+        """Expose mine locations and incorrect flags only after a loss."""
+        cell = self.cell_at(position)
+        if self.state is not GameState.LOST or self._board is None:
+            return cell
+        if cell.state is CellState.FLAGGED and position not in self._board.mines:
+            return Cell(CellState.WRONG_FLAG)
+        if cell.state is CellState.HIDDEN and position in self._board.mines:
+            return Cell(CellState.MINE)
+        return cell
 
     def flag(self, position: Position) -> bool:
         """Flag a hidden cell and return whether its state changed."""
@@ -117,6 +148,9 @@ class Game:
             self._board = board
             self._state = GameState.ACTIVE
 
+        if self._opening is None:
+            self._opening = Opening(position, frozenset(self._flags))
+
         if position in board.mines:
             self._revealed.add(position)
             self._state = GameState.LOST
@@ -142,3 +176,19 @@ class Game:
         if len(self._revealed) == self.config.rows * self.config.columns - self.config.mine_count:
             self._state = GameState.WON
         return frozenset(newly_revealed)
+
+    def chord(self, position: Position) -> frozenset[Position]:
+        """Open covered neighbors of a clue when its flag count matches the clue."""
+        cell = self.cell_at(position)
+        if self.state is not GameState.ACTIVE or cell.state is not CellState.REVEALED or cell.adjacent_mines is None:
+            return frozenset()
+        neighbors = tuple(self.config.neighbors(position))
+        if sum(neighbor in self._flags for neighbor in neighbors) != cell.adjacent_mines:
+            return frozenset()
+
+        opened: set[Position] = set()
+        for neighbor in neighbors:
+            opened.update(self.reveal(neighbor))
+            if self.state.finished:
+                break
+        return frozenset(opened)

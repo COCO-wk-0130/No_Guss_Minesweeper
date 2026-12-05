@@ -1,8 +1,24 @@
 # No-Guess Minesweeper
 
-No-Guess Minesweeper provides a terminal game and a Python API for generating boards that can be completed by deduction. The default terminal mode chooses a verified board after the first reveal.
+No-Guess Minesweeper provides a desktop game, terminal game, and Python API for boards that can be completed by deduction. Verified no-guess play is the default in both interfaces.
 
-## Play
+## Play on the desktop
+
+Use Python 3.10 or later with Tkinter. From the project root, launch the desktop game with:
+
+```sh
+python -m minesweeper.desktop
+```
+
+- **Reveal** with a left-click. Right-click to flag or unflag. Left-click or middle-click an open clue to reveal its covered neighbors when the adjacent flag count matches. Incorrect flags may cause a loss.
+- **Keyboard** Tab to the board, move with the arrow keys, and press Enter or Space to reveal or chord. Press `F` to toggle a flag.
+- **New Game** clears the board. **Restart Board** returns to the saved layout, original reveal, and original flags. The timer starts again from zero.
+- **Board**, **Difficulty**, and **Mode** are separate choices. Traditional mode uses random placement, and Any selects a verified board without requesting an exact category.
+- **Settings** supports custom dimensions and mine count, light and dark themes, a seed, cell size, generation limits, and optional on-screen play statistics. The desktop allows up to 48 rows and 64 columns. A blank cell-size setting uses automatic sizing, and larger grids scroll.
+
+The first reveal starts background generation in no-guess mode. Defaults are 100 attempts and five seconds. Cancel at any time, or choose a cell again after a failure. The original selection and flags remain in place. After acceptance, the interface shows the layout seed. The play timer starts when the accepted board appears and stops on a win or loss. The mine counter subtracts player flags from the total. [Phase 6 report](reports/PHASE_06_REPORT.md) · [Desktop acceptance checklist](reports/PHASE_06_GUI_CHECKLIST.md)
+
+## Play in the terminal
 
 Use Python 3.10 or later. From the project root, run the game with the default 9 × 9 board and 10 mines. Gameplay uses only the Python standard library.
 
@@ -94,6 +110,7 @@ python3 -m venv .venv
 - [`minesweeper/generator.py`](minesweeper/generator.py) selects and verifies playable layouts.
 - [`minesweeper/proof_checker.py`](minesweeper/proof_checker.py) independently checks deduction evidence against visible clues.
 - [`minesweeper/difficulty.py`](minesweeper/difficulty.py) measures the minimum sufficient capability and trace metrics.
-- [`tests/`](tests/) contains engine and CLI tests.
+- [`minesweeper/desktop/`](minesweeper/desktop/) contains the Tk interface, desktop game controller, and generation worker.
+- [`tests/`](tests/) contains engine, CLI, and desktop tests. Tk window tests skip if a graphical environment is unavailable.
 
 The [roadmap](ROADMAP.md) covers the logical solver, verified board generation, and desktop interface. The [Phase 1 report](reports/PHASE_01_REPORT.md) records implementation decisions and test results.

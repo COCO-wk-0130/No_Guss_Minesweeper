@@ -11,7 +11,7 @@ from .difficulty_metrics import DifficultyMetrics, measure_trace
 from .game import Game, GameState
 from .generation_diagnostics import RejectionReason, classify_solver_result, visible_progress
 from .solution_trace import TraceVerificationError, invalid_solver_output, verify_trace
-from .solver_limits import LimitKind, LimitReached, SolverLimits
+from .solver_limits import CancellationRequested, LimitKind, LimitReached, SolverLimits, check_cancellation
 from .solver_session import SolverResult, SolverStatus, solve
 
 
@@ -138,6 +138,7 @@ def evaluate_difficulty(
     reason, detail = None, None
     try:
         for capability in SolverCapability:
+            check_cancellation(limits.cancelled)
             if deadline is not None and _clock() >= deadline:
                 raise LimitReached("Generation deadline reached during difficulty evaluation.", LimitKind.TIMEOUT)
             try:
@@ -179,6 +180,8 @@ def evaluate_difficulty(
             reason, detail = RejectionReason.INTERNAL_ERROR, "GLOBAL stalled without proving ambiguity."
         if deadline is not None and _clock() >= deadline:
             raise LimitReached("Generation deadline reached during difficulty evaluation.", LimitKind.TIMEOUT)
+    except CancellationRequested:
+        raise
     except LimitReached as error:
         reason = (RejectionReason.EXECUTION_TIMEOUT if error.kind is LimitKind.TIMEOUT
                   else RejectionReason.COMPUTATIONAL_LIMIT)
@@ -203,6 +206,8 @@ def evaluate_difficulty(
             if deadline is not None and _clock() >= deadline:
                 raise LimitReached("Generation deadline reached during difficulty verification.", LimitKind.TIMEOUT)
             verified = True
+        except CancellationRequested:
+            raise
         except LimitReached as error:
             reason = (RejectionReason.EXECUTION_TIMEOUT if error.kind is LimitKind.TIMEOUT
                       else RejectionReason.COMPUTATIONAL_LIMIT)

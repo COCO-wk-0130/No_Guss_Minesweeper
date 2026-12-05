@@ -1,0 +1,215 @@
+preset,metric,trial,milliseconds
+small,startup to first frame,0,192.2488000127487
+small,initial board,0,10.441199992783368
+small,full redraw,0,3.8972999900579453
+small,single update,0,0.25370001094415784
+small,whole-board flood render,0,2.8839000151492655
+medium,initial board,0,20.71010001236573
+medium,full redraw,0,9.538799989968538
+medium,single update,0,0.22139999782666564
+medium,whole-board flood render,0,7.215200050268322
+large,initial board,0,84.83040001010522
+large,full redraw,0,33.13870000420138
+large,single update,0,0.35589997423812747
+large,whole-board flood render,0,37.060000002384186
+small,startup to first frame,1,129.0207999991253
+small,initial board,1,7.681700051762164
+small,full redraw,1,3.304900019429624
+small,single update,1,0.17720001051202416
+small,whole-board flood render,1,2.3434999748133123
+medium,initial board,1,22.30999997118488
+medium,full redraw,1,10.069499956443906
+medium,single update,1,0.2552000223658979
+medium,whole-board flood render,1,8.889099990483373
+large,initial board,1,40.91310000512749
+large,full redraw,1,25.968900008592755
+large,single update,1,0.26459997752681375
+large,whole-board flood render,1,12.421399995218962
+small,startup to first frame,2,87.39080000668764
+small,initial board,2,8.345199981704354
+small,full redraw,2,6.006899988278747
+small,single update,2,0.21030002972111106
+small,whole-board flood render,2,2.4728000280447304
+medium,initial board,2,21.34420000948012
+medium,full redraw,2,10.678599996026605
+medium,single update,2,0.23490004241466522
+medium,whole-board flood render,2,6.7054000101052225
+large,initial board,2,89.08940001856536
+large,full redraw,2,116.51680001523346
+large,single update,2,1.0178000084124506
+large,whole-board flood render,2,15.119499992579222
+small,startup to first frame,3,91.96619997965172
+small,initial board,3,7.979099988006055
+small,full redraw,3,3.4688000450842083
+small,single update,3,0.21089997608214617
+small,whole-board flood render,3,2.5720999692566693
+medium,initial board,3,23.08509999420494
+medium,full redraw,3,10.201200027950108
+medium,single update,3,0.2625000197440386
+medium,whole-board flood render,3,7.77399999788031
+large,initial board,3,39.63350004050881
+large,full redraw,3,20.26560000376776
+large,single update,3,0.3027999773621559
+large,whole-board flood render,3,14.88859998062253
+small,startup to first frame,4,92.10790001088753
+small,initial board,4,7.772100041620433
+small,full redraw,4,3.438200044911355
+small,single update,4,0.2001000102609396
+small,whole-board flood render,4,2.4615000002086163
+medium,initial board,4,21.214699954725802
+medium,full redraw,4,10.792599990963936
+medium,single update,4,0.2528000040911138
+medium,whole-board flood render,4,6.762599979992956
+large,initial board,4,41.10149998450652
+large,full redraw,4,19.218300003558397
+large,single update,4,0.30809995951130986
+large,whole-board flood render,4,12.478199962060899
+small,startup to first frame,5,82.17920002061874
+small,initial board,5,8.25829996028915
+small,full redraw,5,5.053000000771135
+small,single update,5,0.2381000085733831
+small,whole-board flood render,5,2.508100005798042
+medium,initial board,5,24.86279996810481
+medium,full redraw,5,10.860900045372546
+medium,single update,5,0.26699999580159783
+medium,whole-board flood render,5,7.034000009298325
+large,initial board,5,96.36819997103885
+large,full redraw,5,38.19099999964237
+large,single update,5,1.228799985256046
+large,whole-board flood render,5,27.260600007139146
+small,startup to first frame,6,191.72340002842247
+small,initial board,6,8.71940003708005
+small,full redraw,6,4.201500036288053
+small,single update,6,0.2951999776996672
+small,whole-board flood render,6,2.823400020133704
+medium,initial board,6,22.08029996836558
+medium,full redraw,6,9.877700009383261
+medium,single update,6,0.22689998149871826
+medium,whole-board flood render,6,7.904199999757111
+large,initial board,6,41.16799996700138
+large,full redraw,6,19.876800011843443
+large,single update,6,0.26920001255348325
+large,whole-board flood render,6,12.83939997665584
+small,input to generating status,0,0.2924000145867467
+small,generation to UI result,0,12.383099994622171
+small,verified generation core,0,4.277599975466728
+medium,20 ms heartbeat interval,0,42.28920000605285
+medium,input to generating status,0,0.340400030836463
+medium,generation to UI result,0,44.96909998124465
+medium,verified generation core,0,31.899199995677918
+large,20 ms heartbeat interval,0,64.8448999854736
+large,20 ms heartbeat interval,0,91.1995999631472
+large,input to generating status,0,0.43299997923895717
+large,generation to UI result,0,197.54809996811673
+large,verified generation core,0,136.3254999741912
+large cancellation,20 ms heartbeat interval,0,75.51420002710074
+large cancellation,20 ms heartbeat interval,0,46.40399996424094
+large cancellation,input to generating status,0,0.4512000014074147
+large cancellation,100 ms cancel callback offset,0,137.00450002215803
+large cancellation,cancel to READY,0,0.6834999658167362
+large cancellation,cancel to worker exit,0,115.9029999980703
+small,input to generating status,1,0.2581999870017171
+small,generation to UI result,1,11.482600006274879
+small,verified generation core,1,4.318599996622652
+medium,input to generating status,1,0.34819997381418943
+medium,generation to UI result,1,46.626799972727895
+medium,verified generation core,1,30.949999985750765
+large,20 ms heartbeat interval,1,153.22149998974055
+large,input to generating status,1,0.42639998719096184
+large,generation to UI result,1,177.39510000683367
+large,verified generation core,1,135.76199999079108
+large cancellation,20 ms heartbeat interval,1,201.35839999420568
+large cancellation,input to generating status,1,0.6554999854415655
+large cancellation,100 ms cancel callback offset,1,201.37319999048486
+large cancellation,cancel to READY,1,1.2218999909237027
+large cancellation,cancel to worker exit,1,1.3027000240981579
+small,input to generating status,2,0.2709999680519104
+small,generation to UI result,2,11.391100008040667
+small,verified generation core,2,4.322500026319176
+medium,input to generating status,2,0.3282999969087541
+medium,generation to UI result,2,54.62499998975545
+medium,verified generation core,2,30.59669997310266
+large,20 ms heartbeat interval,2,121.96999997831881
+large,20 ms heartbeat interval,2,43.23479998856783
+large,input to generating status,2,0.4702999722212553
+large,generation to UI result,2,170.63529998995364
+large,verified generation core,2,147.48539996799082
+large cancellation,20 ms heartbeat interval,2,87.92479999829084
+large cancellation,input to generating status,2,0.4007000243291259
+large cancellation,100 ms cancel callback offset,2,119.40600001253188
+large cancellation,cancel to READY,2,1.6691000200808048
+large cancellation,cancel to worker exit,2,21.039700019173324
+small,20 ms heartbeat interval,3,21.9175000092946
+small,input to generating status,3,0.20130001939833164
+small,generation to UI result,3,35.84060003049672
+small,verified generation core,3,4.380200000014156
+medium,20 ms heartbeat interval,3,47.00059996685013
+medium,input to generating status,3,0.3307000151835382
+medium,generation to UI result,3,49.83229999197647
+medium,verified generation core,3,35.21060000639409
+large,20 ms heartbeat interval,3,54.962299996986985
+large,20 ms heartbeat interval,3,46.448799956124276
+large,20 ms heartbeat interval,3,46.10139998840168
+large,20 ms heartbeat interval,3,29.095300007611513
+large,input to generating status,3,0.41419995250180364
+large,generation to UI result,3,199.0345999947749
+large,verified generation core,3,140.92699997127056
+large cancellation,20 ms heartbeat interval,3,69.45870001800358
+large cancellation,20 ms heartbeat interval,3,61.06430001091212
+large cancellation,input to generating status,3,0.43670000741258264
+large cancellation,100 ms cancel callback offset,3,162.11789997760206
+large cancellation,cancel to READY,3,0.5232000257819891
+large cancellation,cancel to worker exit,3,0.5390000296756625
+small,input to generating status,4,0.8499000105075538
+small,generation to UI result,4,11.415100016165525
+small,verified generation core,4,4.2289000120945275
+medium,20 ms heartbeat interval,4,41.35630000382662
+medium,input to generating status,4,0.31669996678829193
+medium,generation to UI result,4,53.40989999240264
+medium,verified generation core,4,30.398799979593605
+large,20 ms heartbeat interval,4,89.30599997984245
+large,20 ms heartbeat interval,4,62.7663999912329
+large,input to generating status,4,0.44239999260753393
+large,generation to UI result,4,193.87529999949038
+large,verified generation core,4,135.68830001167953
+large cancellation,20 ms heartbeat interval,4,36.48330003488809
+large cancellation,20 ms heartbeat interval,4,78.38950003497303
+large cancellation,input to generating status,4,0.4013000288978219
+large cancellation,100 ms cancel callback offset,4,145.47610003501177
+large cancellation,cancel to READY,4,0.7119999499991536
+large cancellation,cancel to worker exit,4,0.7346999482251704
+small,input to generating status,5,0.251100049354136
+small,generation to UI result,5,10.134900046978146
+small,verified generation core,5,4.165199992712587
+medium,input to generating status,5,0.34329999471083283
+medium,generation to UI result,5,54.854300047736615
+medium,verified generation core,5,31.337899970822036
+large,20 ms heartbeat interval,5,132.77329999255016
+large,20 ms heartbeat interval,5,24.32949998183176
+large,input to generating status,5,0.401299970690161
+large,generation to UI result,5,162.64409996801987
+large,verified generation core,5,136.99989998713136
+large cancellation,20 ms heartbeat interval,5,59.642799955327064
+large cancellation,20 ms heartbeat interval,5,31.436300021596253
+large cancellation,input to generating status,5,0.38379995385184884
+large cancellation,100 ms cancel callback offset,5,106.42510000616312
+large cancellation,cancel to READY,5,1.4645999763160944
+large cancellation,cancel to worker exit,5,26.505299960263073
+small,input to generating status,6,0.24579995078966022
+small,generation to UI result,6,11.747099983040243
+small,verified generation core,6,4.155999980866909
+medium,input to generating status,6,0.3263999824412167
+medium,generation to UI result,6,57.18649999471381
+medium,verified generation core,6,31.494800001382828
+large,20 ms heartbeat interval,6,59.632699994836
+large,20 ms heartbeat interval,6,61.9726000004448
+large,20 ms heartbeat interval,6,67.30689998948947
+large,input to generating status,6,0.4352999967522919
+large,generation to UI result,6,215.28380003292114
+large,verified generation core,6,170.95130000961944
+large cancellation,20 ms heartbeat interval,6,48.46760001964867
+large cancellation,20 ms heartbeat interval,6,77.51979999011382
+large cancellation,input to generating status,6,0.4227000172249973
+large cancellation,100 ms cancel callback offset,6,126.05160003295168
+large cancellation,cancel to READY,6,1.6613999614492059
+large cancellation,cancel to worker exit,6,1.7020999803207815

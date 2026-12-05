@@ -1,6 +1,7 @@
 """Deterministic work budgets and an optional deadline for solver runs."""
 
-from dataclasses import dataclass, replace
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
 from enum import Enum, auto
 from math import isfinite
 from time import perf_counter
@@ -13,6 +14,7 @@ class SolverLimits:
     max_search_nodes: int = 100_000
     max_global_work: int = 100_000
     max_seconds: float | None = None
+    cancelled: Callable[[], bool] | None = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         for name in ("max_subset_checks", "max_component_size", "max_search_nodes", "max_global_work"):
@@ -48,6 +50,15 @@ class LimitReached(RuntimeError):
         self.kind = kind
 
 
+class CancellationRequested(RuntimeError):
+    """A cooperative worker asked to stop without returning a result."""
+
+
+def check_cancellation(cancelled: Callable[[], bool] | None) -> None:
+    if cancelled is not None and cancelled():
+        raise CancellationRequested("Generation cancelled.")
+
+
 class WorkBudget:
     def __init__(self, limits: SolverLimits) -> None:
         self.limits = limits
@@ -56,6 +67,7 @@ class WorkBudget:
         self.deadline = None if limits.max_seconds is None else perf_counter() + limits.max_seconds
 
     def check_time(self) -> None:
+        check_cancellation(self.limits.cancelled)
         if self.deadline is not None and perf_counter() >= self.deadline:
             raise LimitReached("Solver time limit reached.", LimitKind.TIMEOUT)
 
