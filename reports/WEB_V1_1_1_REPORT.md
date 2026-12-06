@@ -42,4 +42,13 @@ Open <http://127.0.0.1:8001/No_Guss_Minesweeper/>. With the browser window wide,
 
 ## Release verification
 
-The patch is approved for v1.1.1. The final targeted Edge and bridge regression run passed all nine checks. The production validator verified all 11 deployment files and 22 core archive entries. The existing GitHub Pages workflow will deploy the integrated patch. Public validation and tagging are pending.
+The final targeted Edge and bridge regression run passed all nine checks. The production validator verified all 11 deployment files and 22 core archive entries. The staged review covered the nine intended source, test, and report files, including screenshot metadata. The Python core and Pages workflow match the pre-patch revision.
+
+- **Deployed revision** · `76c1074add667df162140dc00ca3a9c9075f941c`
+- **Workflow** · Build and deploy succeeded. [Pages run 47605890480](https://github.com/COCO-wk-0130/No_Guss_Minesweeper/actions/runs/47605890480)
+- **Website** · [No-Guess Minesweeper](https://coco-wk-0130.github.io/No_Guss_Minesweeper/)
+- **Release** · [v1.1.1 — Desktop Board Layout Fix](https://github.com/COCO-wk-0130/No_Guss_Minesweeper/releases/tag/v1.1.1) was published after the live check. The annotated `v1.1.1` tag resolves to the deployed revision. The release has zero uploaded assets.
+
+A fresh Edge 158.0.4370.61 session confirmed that the public site serves the exact release revision. Small and Medium kept the compact shell. All 480 Large cells fit without scrolling at all five viewports in the table, with 40-pixel cells at 1920 × 1080 and both 2560-pixel-wide viewports. Public resizing preserved the active board and tile focus. Reveal, flag, unflag, flagged-cell protection, chord, Restart and New Game worked. Both game modes loaded without page errors. The public assets and Python ZIP members matched the release commit and production configuration.
+
+Very narrow or short windows can still require board scrolling at the 22 CSS pixel minimum. The browser needs access to jsDelivr to load Pyodide, and exact-tier generation can still reach its existing budget.
