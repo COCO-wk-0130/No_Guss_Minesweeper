@@ -69,7 +69,9 @@ export class BoardView {
     this.rows = rows;
     this.columns = columns;
     this.focusIndex = 0;
+    this.element.style.setProperty("--rows", rows);
     this.element.style.setProperty("--columns", columns);
+    this.element.dataset.columns = columns;
     this.tiles = Array.from({ length: rows * columns }, (_, index) => {
       const button = document.createElement("button");
       button.type = "button";

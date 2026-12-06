@@ -4,10 +4,10 @@ The desktop-browser demo is the public testing version of No-Guess Minesweeper. 
 
 ## Run locally
 
-From the root of the `feature/web-demo` checkout, run these PowerShell commands. Each build uses a fresh timestamped directory. If a server is already running on port 8000, stop it before restarting.
+From the root of the web checkout, run these PowerShell commands. Each build uses a fresh timestamped directory. If a server is already running on port 8000, stop it before restarting.
 
 ```powershell
-$site = Join-Path '.release' ('web-demo-phase-02-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+$site = Join-Path '.release' ('web-demo-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 python web/build.py (Join-Path $site 'No_Guss_Minesweeper')
 python -m http.server 8000 --bind 127.0.0.1 --directory $site
 ```
@@ -29,6 +29,8 @@ The defaults are **Verified No-Guess**, **Small**, and **Any** logical difficult
 | Keyboard | Tab to the board. Use arrow keys to move, then Enter or Space to reveal or chord. | Press F on a covered or flagged cell. |
 
 The demo is scoped to desktop browser gameplay. Exact-tier generation can reach its attempt or time limit. You can retry or change settings. Sessions live in the current tab, and refreshing ends the session. [Phase 2 report](../reports/WEB_PHASE_02_REPORT.md)
+
+The Large board uses a wider desktop layout so its cells can stay at the preferred 40 CSS pixels where space permits. All presets scale square cells to fit tighter viewports and preserve the game on resize. The tested desktop range starts at 1280 × 720. Cells stay at least 22 CSS pixels wide, so a very narrow or short window can still require scrolling. [Board auto-fit verification](../reports/WEB_V1_1_1_REPORT.md)
 
 ## Production build
 

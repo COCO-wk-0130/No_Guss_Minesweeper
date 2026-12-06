@@ -102,13 +102,13 @@ def elapsed_ms(start):
     return round((perf_counter() - start) * 1000, 1)
 
 
-def screenshot(page, name, filename):
+def screenshot(page, name, filename, *, full_page=True):
     destination = os.environ.get("WEB_DEMO_SCREENSHOTS")
     if not destination or name != "msedge":
         return
     path = Path(destination) / filename
     path.parent.mkdir(parents=True, exist_ok=True)
-    page.screenshot(path=path, full_page=True, animations="disabled")
+    page.screenshot(path=path, full_page=full_page, animations="disabled")
 
 
 def test_desktop_complete_games_and_recovery(engine, site):
@@ -342,4 +342,125 @@ def test_desktop_complete_games_and_recovery(engine, site):
         "desktop_ms": timings, "generations": request_count(page), "live_workers": len(page.workers),
         "main_heap_bytes": [heap_at_start, heap.send("Runtime.getHeapUsage")["usedSize"]] if heap else None,
     }))
+    context.close()
+
+
+def test_desktop_board_autofit_preserves_game(engine, site):
+    browser, name = engine
+    viewports = [(1280, 720), (1366, 768), (1920, 1080), (2560, 1440), (2560, 1265)]
+    context = browser.new_context(viewport={"width": 1280, "height": 720})
+    context.add_init_script(SEED_GENERATION)
+    page = context.new_page()
+    page.goto(site)
+    phase(page, "ready")
+    size = page.get_by_label("Board size", exact=True)
+
+    def set_viewport(width, height):
+        page.set_viewport_size({"width": width, "height": height})
+
+    def geometry(rows, columns):
+        expect(page.locator(".tile")).to_have_count(rows * columns)
+        return page.locator("#board").evaluate("""board => {
+            const area = board.parentElement;
+            const style = getComputedStyle(area);
+            const root = document.documentElement;
+            const bounds = board.getBoundingClientRect();
+            const frame = area.getBoundingClientRect();
+            const tile = board.firstElementChild;
+            const tileBounds = tile.getBoundingClientRect();
+            const gap = parseFloat(getComputedStyle(board).gap);
+            return {
+                width: tileBounds.width, height: tileBounds.height,
+                symbol: parseFloat(getComputedStyle(tile).fontSize),
+                availableWidth: area.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+                availableHeight: area.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom),
+                gap,
+                boardBounds: [bounds.left, bounds.top, bounds.right, bounds.bottom],
+                settingsWidth: document.querySelector(".settings").getBoundingClientRect().width,
+                boardFits: bounds.top >= 0 && bounds.left >= 0 &&
+                    bounds.bottom <= root.clientHeight && bounds.right <= root.clientWidth &&
+                    bounds.top >= frame.top && bounds.bottom <= frame.bottom &&
+                    bounds.left >= frame.left && bounds.right <= frame.right &&
+                    area.scrollHeight === area.clientHeight && area.scrollWidth === area.clientWidth,
+                pageFits: root.scrollHeight === root.clientHeight && root.scrollWidth === root.clientWidth,
+            };
+        }""")
+
+    def assert_fit(rows, columns):
+        dimensions = geometry(rows, columns)
+        assert dimensions["boardFits"] and dimensions["pageFits"], json.dumps(dimensions)
+        assert dimensions["width"] == pytest.approx(dimensions["height"], abs=0.03)
+        assert dimensions["settingsWidth"] <= 236
+        assert dimensions["symbol"] == pytest.approx(0.55 * dimensions["width"], abs=0.03)
+        assert dimensions["symbol"] >= 12
+        # The viewport APIs round the content box to CSS pixels.
+        gap = dimensions["gap"]
+        maximum = min((dimensions["availableWidth"] - (columns - 1) * gap) / columns,
+                      (dimensions["availableHeight"] - (rows - 1) * gap) / rows)
+        assert dimensions["width"] == pytest.approx(min(40, maximum), abs=0.1)
+        return round(dimensions["width"], 2)
+
+    results = {}
+    for width, height in viewports:
+        set_viewport(width, height)
+        measured = {}
+        for preset in BoardPreset:
+            size.select_option(preset.name)
+            measured[preset.name] = assert_fit(preset.config.rows, preset.config.columns)
+        results[f"{width}x{height}"] = measured
+        if width >= 1920:
+            assert measured == dict.fromkeys(("SMALL", "MEDIUM", "LARGE"), 40)
+
+    large = BoardPreset.LARGE.config
+    wide_ready = geometry(large.rows, large.columns)
+    assert wide_ready["availableWidth"] >= 1258
+    screenshot(page, name, "web_v1.1.1_large_2560x1265.png", full_page=False)
+    opening = (8, 15)
+    page.get_by_label("Mode", exact=True).select_option("traditional")
+    cell(page, *opening, large.columns).click()
+    phase(page, "active")
+    layout = Board.generate(large, opening, Random(0))
+    original = snapshot(page)
+    safe = next(pos for pos in large.positions()
+                if pos not in layout.mines and original[pos[0] * large.columns + pos[1]]["state"] == "HIDDEN")
+    mine = max(layout.mines)
+    culprit = cell(page, *mine, large.columns)
+    culprit.focus()
+
+    for width, height in reversed(viewports):
+        set_viewport(width, height)
+        assert_fit(large.rows, large.columns)
+        assert snapshot(page) == original
+        expect(culprit).to_be_focused()
+        expect(page.locator("#mine-count")).to_have_text("99")
+        phase(page, "active")
+    assert request_count(page) == 1
+
+    def click_center(tile, *, button="left"):
+        box = tile.bounding_box()
+        page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2, button=button)
+
+    click_center(culprit, button="right")
+    expect(culprit).to_have_attribute("data-state", "FLAGGED")
+    expect(page.locator("#mine-count")).to_have_text("98")
+    target = cell(page, *safe, large.columns)
+    click_center(target)
+    expect(target).to_have_attribute("data-state", "REVEALED")
+    played = snapshot(page)
+    screenshot(page, name, "web_v1.1.1_large_1280x720.png")
+    set_viewport(1920, 1080)
+    assert_fit(large.rows, large.columns)
+    assert snapshot(page) == played
+    screenshot(page, name, "web_v1.1.1_large_1920x1080.png")
+
+    set_viewport(900, 520)
+    fallback = geometry(large.rows, large.columns)
+    assert fallback["width"] == fallback["height"] == 22
+    assert not fallback["boardFits"]
+    assert snapshot(page) == played
+    set_viewport(1366, 768)
+    assert_fit(large.rows, large.columns)
+    assert snapshot(page) == played
+    print(json.dumps({"cell_sizes_css_px": results, "wide_ready_geometry": wide_ready,
+                      "minimum_cell_size_css_px": fallback["width"]}))
     context.close()

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.1 — Desktop board layout fix
+
+- Give Large boards more desktop width while keeping settings compact. Preserve the preferred 40-pixel cells when space permits, and scale square cells and symbols as needed on tighter viewports. Resize during play without resetting the game.
+
 ## 1.1.0 — Web Demo public testing
 
 - Add a playable desktop-browser demo with Verified No-Guess and Traditional modes, three board sizes, and exact logical difficulty selection in Verified mode.
