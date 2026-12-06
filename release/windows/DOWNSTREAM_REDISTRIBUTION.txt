@@ -1,0 +1,15 @@
+DOWNSTREAM BINARY REDISTRIBUTION
+No-Guess Minesweeper portable Windows bundle
+
+Sharing the official download link is the simplest way to direct others to the application. Before mirroring, repackaging, or distributing the bundle itself, establish your own authorization for the bundled Microsoft code under the applicable Visual Studio license, REDIST list, and CPython Windows binary conditions. Playback acceptance supplies no redistribution grant.
+
+Distributors must separately agree to terms protecting Microsoft's Distributable Code at least as much as the applicable Visual Studio terms. If they distribute onward, they must require equivalent agreement from their distributors and external end users. Keep the unmodified covered Microsoft files with the application, preserve the applicable licenses, copyright, patent, and trademark notices, observe platform restrictions, and avoid implying Microsoft endorsement. Apply the applicable restrictions on malicious, deceptive, or unlawful distribution in the Windows binary conditions.
+
+The Visual Studio Community 2026 Distributable Code section also sets out the application-functionality requirement and the licensed publisher's obligation to indemnify, defend, and hold Microsoft harmless, subject to the stated exception. Refer to the complete original terms for their scope.
+
+These conditions concern redistribution of the packaged Windows bundle with its Microsoft code. The separate MIT license governs the project's original source code. Other bundled components retain their applicable terms and notices.
+
+Official references
+Visual Studio Community 2026: https://visualstudio.microsoft.com/license-terms/vs2026-ga-community/
+Visual Studio 2026 REDIST: https://learn.microsoft.com/en-us/visualstudio/releases/2026/redistribution#visual-c-runtime-files
+CPython 3.13.15 Windows binary conditions: https://github.com/python/cpython/blob/v3.13.15/PC/crtlicense.txt

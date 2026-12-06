@@ -80,7 +80,7 @@ Reuse the solver with visible information. Treat player flags as assumptions and
 ## Phase 9 — Release
 
 - Publish version 1.0.0 as the completed MIT-licensed Python reference implementation for desktop and terminal play. Include setup, controls, limitations, development tests and source validation. [Source release validation](reports/PHASE_09_SOURCE_REPORT.md)
-- Preserve the Windows packaging work and candidate evidence locally. The PyInstaller binary release is deferred because Microsoft runtime redistribution requirements remain unresolved.
+- Preserve the original Windows packaging work and candidate evidence locally. The Windows 1.2.0 package adds first-launch acceptance to the portable ZIP. Public binary distribution remains pending confirmation of the acceptable end-user agreement timing and a process for downstream distributors to agree to equivalent protections. [Windows release report](reports/WINDOWS_V1_2_0_RELEASE_REPORT.md)
 
 ## Web Demo — Public testing
 

@@ -1,0 +1,16 @@
+WINDOWS BINARY DISTRIBUTION AGREEMENT
+Agreement edition 1 · No-Guess Minesweeper
+
+This agreement applies when you use the portable Windows binary bundle. The project's original source code and artwork remain available under the MIT license. This agreement does not restrict the permissions granted by that license or by any other applicable open-source license.
+
+Use of the bundled Microsoft code
+
+By selecting Accept, you agree to the applicable Microsoft runtime use terms reproduced below and to preserve the protections for Microsoft code described in the Windows binary conditions in the included CPython license. Use the bundled Microsoft code only on Microsoft platforms or with Microsoft runtime technologies and keep Microsoft's copyright, patent, and trademark notices intact. Do not imply Microsoft endorsement. The runtime use terms do not grant redistribution rights.
+
+Separate rules apply to mirroring, repackaging, and other onward distribution of this binary bundle. Read Downstream Binary Redistribution below before supplying a copy to anyone else. Accepting this screen as a player does not authorize onward distribution or establish a distributor's agreement.
+
+License notices
+
+The following sections include the MIT license and the component terms and notices for CPython, PyInstaller and its bundling exception, Tcl/Tk, Microsoft code, and the remaining bundled components. The applicable warranty disclaimers and liability limitations are in those documents. The Microsoft Word documents are displayed as plain text below. Complete original documents are included in the licenses folder.
+
+Select Accept to save your choice on this Windows account and open the game. The record contains the text checksum, affirmative acceptance, and a timestamp. Select Decline or close this window to exit.

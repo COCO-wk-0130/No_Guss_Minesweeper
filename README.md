@@ -20,7 +20,11 @@ For feedback, include your browser version, game settings, and steps to reproduc
 
 ## Python reference
 
-The Python source is available for desktop and terminal play. A standalone Windows executable has been deferred. The Python implementation will serve as the reference for the future Godot and GDScript version. [Run from source](#run-from-source) · [Godot roadmap](ROADMAP.md#future-godot-migration)
+The Python source is available for desktop and terminal play. It will serve as the reference for the future Godot and GDScript version. [Run from source](#run-from-source) · [Godot roadmap](ROADMAP.md#future-godot-migration)
+
+## Windows portable build
+
+The Windows x64 package includes Python and Tcl/Tk and asks for license acceptance on first launch. Public binary distribution is pending resolution of the Microsoft runtime agreement requirements. [Windows packaging and verification](reports/WINDOWS_V1_2_0_RELEASE_REPORT.md)
 
 ## Play on the desktop
 

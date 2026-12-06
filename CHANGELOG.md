@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0 — Windows portable production candidate
+
+- Build a standalone Windows x64 portable ZIP with bundled Python, Tcl/Tk, and the verified Microsoft runtime.
+- Ask for explicit first-launch acceptance and keep the acceptance record on the Windows account. Include original notices and separate downstream distribution terms in the ZIP.
+- Prepare the Windows package for local validation. Public binary distribution remains pending review of the Microsoft runtime agreement requirements.
+
 ## 1.1.2 — Board interaction fix
 
 - Remove gaps between board cells and suppress the browser context menu across the board. Right-click on a cell still toggles only that cell's flag.
