@@ -16,7 +16,8 @@ async function initialize() {
     runtime.runPython(`
 import sys
 from bridge import Session, handle_json
-_session = Session()
+from web_config import DIAGNOSTICS
+_session = Session(diagnostics=DIAGNOSTICS)
 def _request(message):
     return handle_json(_session, message)
 `);

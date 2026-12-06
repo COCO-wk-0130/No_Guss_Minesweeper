@@ -88,9 +88,10 @@ def core_check():
 
 
 class Session:
-    def __init__(self):
+    def __init__(self, *, diagnostics=True):
         self.game = None
         self.mode = None
+        self.diagnostics = diagnostics
 
     def settings(self, data):
         config = BoardPreset[data.get("size", "SMALL")].config
@@ -151,6 +152,8 @@ class Session:
                 "difficulty": accepted.difficulty.value if accepted.difficulty else None, "state": self.visible()}
 
     def execute(self, operation, data):
+        if not self.diagnostics and operation not in ("presets", "generate", "reveal", "flag", "chord", "restart"):
+            raise ValueError("This operation is unavailable in the public demo.")
         if operation == "core_check":
             return core_check()
         if operation == "presets":

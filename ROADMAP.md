@@ -82,6 +82,12 @@ Reuse the solver with visible information. Treat player flags as assumptions and
 - Publish version 1.0.0 as the completed MIT-licensed Python reference implementation for desktop and terminal play. Include setup, controls, limitations, development tests and source validation. [Source release validation](reports/PHASE_09_SOURCE_REPORT.md)
 - Preserve the Windows packaging work and candidate evidence locally. The PyInstaller binary release is deferred because Microsoft runtime redistribution requirements remain unresolved.
 
+## Web Demo — Public testing
+
+- Phase 1 validated running the Python core in a pinned Pyodide worker. Phase 2 delivered complete desktop-browser gameplay and concise mouse and keyboard instructions. [Compatibility report](reports/WEB_PHASE_01_REPORT.md) · [Playable demo report](reports/WEB_PHASE_02_REPORT.md)
+- Phase 3 adds the production build and GitHub Pages workflow for public testing. [Play online](https://coco-wk-0130.github.io/No_Guss_Minesweeper/) · [Deployment evidence](reports/WEB_PHASE_03_REPORT.md)
+- The Python reference remains available for source-based desktop and terminal play. The browser demo is a separate delivery step from the future Godot migration.
+
 ## Future Godot migration
 
 Use Godot Standard Edition, GDScript and matching official export templates for Windows and web. Validate the Compatibility Renderer on both targets. Keep Python as a reference implementation and development-time verification tool. The exported game will run natively in Godot without a Python runtime, integration plugin, backend process, PyInstaller or unnecessary native or proprietary dependencies. Prioritize correctness, licensing clarity, deployment reliability, maintainability, performance, cross-platform compatibility and player experience. [Godot Windows export](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_windows.html) · [Godot web export](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_web.html)

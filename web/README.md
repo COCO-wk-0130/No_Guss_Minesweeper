@@ -1,5 +1,7 @@
 # No-Guess Minesweeper web demo
 
+The desktop-browser demo is the public testing version of No-Guess Minesweeper. [Play online](https://coco-wk-0130.github.io/No_Guss_Minesweeper/) · [Report a bug on GitHub Issues](https://github.com/COCO-wk-0130/No_Guss_Minesweeper/issues)
+
 ## Run locally
 
 From the root of the `feature/web-demo` checkout, run these PowerShell commands. Each build uses a fresh timestamped directory. If a server is already running on port 8000, stop it before restarting.
@@ -27,6 +29,18 @@ The defaults are **Verified No-Guess**, **Small**, and **Any** logical difficult
 | Keyboard | Tab to the board. Use arrow keys to move, then Enter or Space to reveal or chord. | Press F on a covered or flagged cell. |
 
 The demo is scoped to desktop browser gameplay. Exact-tier generation can reach its attempt or time limit. You can retry or change settings. Sessions live in the current tab, and refreshing ends the session. [Phase 2 report](../reports/WEB_PHASE_02_REPORT.md)
+
+## Production build
+
+The Pages workflow builds and validates the player from `main`. To preview the same output locally, use a fresh `$site` from the commands above and run:
+
+```powershell
+python web/build.py --production (Join-Path $site 'No_Guss_Minesweeper')
+python web/build.py --verify-production (Join-Path $site 'No_Guss_Minesweeper')
+python -m http.server 8000 --bind 127.0.0.1 --directory $site
+```
+
+The public artifact starts at `index.html` and includes the Python core ZIP, MIT license and browser runtime notices. Production builds omit the development page and disable diagnostic worker operations. [GitHub Pages workflow](../.github/workflows/web-demo-pages.yml) · [Deployment report](../reports/WEB_PHASE_03_REPORT.md)
 
 ## Diagnostics and tests
 

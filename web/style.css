@@ -85,6 +85,8 @@ button:focus-visible, select:focus-visible { outline: 3px solid #107153; outline
 .controls h2 { margin: 0 0 5px; font-size: .95rem; }
 .controls ul { margin: 0; padding-inline-start: 18px; }
 .controls p { margin: 5px 0 0; color: var(--muted); }
+.site-notices { margin-top: 16px; font-size: .78rem; color: var(--muted); }
+.site-notices a { color: inherit; }
 @media (max-width: 700px) {
   .shell { padding-inline: 12px; }
   .layout { grid-template-columns: minmax(0, 1fr); gap: 10px; }

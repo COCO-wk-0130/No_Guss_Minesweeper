@@ -15,7 +15,7 @@ from playwright.sync_api import expect, sync_playwright
 
 from minesweeper.board import Board, BoardPreset
 from web.bridge import Session
-from web.build import build
+from web.build import build, verify_production
 from web.tests.test_browser import StaticHandler
 
 
@@ -42,7 +42,9 @@ VISIBLE_CELLS = """Array.from(document.querySelectorAll('.tile'),
 @pytest.fixture(scope="module")
 def site(tmp_path_factory):
     parent = tmp_path_factory.mktemp("phase-02-site")
-    build(parent / "No_Guss_Minesweeper")
+    destination = parent / "No_Guss_Minesweeper"
+    build(destination, production=True)
+    verify_production(destination)
     server = ThreadingHTTPServer(("127.0.0.1", 0), partial(StaticHandler, directory=parent))
     thread = Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -136,6 +138,9 @@ def test_desktop_complete_games_and_recovery(engine, site):
     page.get_by_role("button", name="Retry", exact=True).click()
     phase(page, "ready")
     timings["runtime_recovery_ms"] = elapsed_ms(start)
+    assert page.request.get(site + "diagnostics.html").status == 404
+    assert page.request.get(site + "LICENSE").ok
+    assert page.request.get(site + "THIRD_PARTY_NOTICES.md").ok
     mode = page.get_by_label("Mode", exact=True)
     size = page.get_by_label("Board size", exact=True)
     difficulty = page.get_by_label("Logical difficulty", exact=True)
@@ -322,6 +327,16 @@ def test_desktop_complete_games_and_recovery(engine, site):
     expect(timer).to_have_text(won_time)
     expect(restart).to_be_enabled()
     assert "hint" not in page.evaluate("operations")
+    assert page.evaluate("""async () => {
+        const {GameClient} = await import(new URL("client.js", location.href));
+        const client = new GameClient();
+        try {
+            await client.call("core_check");
+            return false;
+        } catch (error) {
+            return error.message === "This operation is unavailable in the public demo.";
+        }
+    }""")
     assert not errors
     print(json.dumps({
         "desktop_ms": timings, "generations": request_count(page), "live_workers": len(page.workers),

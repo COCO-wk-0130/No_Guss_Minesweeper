@@ -1,12 +1,26 @@
 # No-Guess Minesweeper
 
-No-Guess Minesweeper is a desktop and terminal game for players who want to solve Minesweeper by deduction. Every successfully generated verified board has a complete independently checked logical solution from its specified starting state. You can complete it without guessing by using correct deductions.
+**[Play Online](https://coco-wk-0130.github.io/No_Guss_Minesweeper/)** · [Run the Python reference](#run-from-source)
+
+No-Guess Minesweeper is a game for players who want to solve Minesweeper by deduction. Every successfully generated verified board has a complete independently checked logical solution from its specified starting state. You can complete it without guessing by using correct deductions.
 
 Incorrect moves or flags can still cause a loss. Generation can exhaust its attempt or time budget. A failed request leaves the board ready to retry and never substitutes an unverified layout. Traditional mode uses random placement and may require guessing.
 
 ![Small verified board in the light theme with the final hint level visible](reports/screenshots/phase_09_hint_answer.png)
 
-**Version 1.0.0 is a Python source release.** The standalone Windows executable was deferred because the Microsoft runtime redistribution requirements remain unresolved. The Python implementation will serve as the reference for a future Godot and GDScript version targeting Windows and the web. [Run from source](#run-from-source) · [Godot roadmap](ROADMAP.md#future-godot-migration)
+## Play in a browser
+
+The Web Demo is a public testing version for desktop browsers. On startup the browser downloads Pyodide from jsDelivr and starts the game in a Web Worker. Players only need a browser and an internet connection for startup.
+
+- **Verified No-Guess** independently replays a complete logical solution before accepting a board. **Traditional** offers first-click safety and can require guessing.
+- Choose Small (9 × 9, 10 mines), Medium (16 × 16, 40 mines), or Large (16 × 30, 99 mines). Verified mode supports Any, Easy, Normal, Hard, and Expert. Exact tiers can reach the five-second or 100-attempt generation budget. Retry or choose Any for a more reliable start.
+- Left-click to reveal and right-click to place or remove a flag. To chord, left-click a revealed number when the adjacent flag count matches it. **Restart** replays the same opening, and **New Game** waits for your next first reveal.
+
+For feedback, include your browser version, game settings, and steps to reproduce. [Report a bug on GitHub Issues](https://github.com/COCO-wk-0130/No_Guss_Minesweeper/issues) · [Web Demo guide](web/README.md)
+
+## Python reference
+
+The Python source is available for desktop and terminal play. A standalone Windows executable has been deferred. The Python implementation will serve as the reference for the future Godot and GDScript version. [Run from source](#run-from-source) · [Godot roadmap](ROADMAP.md#future-godot-migration)
 
 ## Play on the desktop
 

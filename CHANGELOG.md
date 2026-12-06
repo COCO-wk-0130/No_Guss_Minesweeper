@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0 — Web Demo public testing
+
+- Add a playable desktop-browser demo with Verified No-Guess and Traditional modes, three board sizes, and exact logical difficulty selection in Verified mode.
+- Support mouse and keyboard play, first-click protection, restart, cancellation, and retry. Independently replay a logical solution before accepting a Verified board.
+- Build the GitHub Pages site from source with pinned Pyodide and bundled license notices. Keep compatibility diagnostics available in local development builds.
+- Continue distributing the Python desktop and terminal reference as source. Exact-tier browser generation can reach its budget.
+
 ## 1.0.0 — Python source release
 
 - Publish the MIT-licensed Python desktop and terminal reference implementation.
