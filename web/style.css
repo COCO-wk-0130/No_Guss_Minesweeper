@@ -1,0 +1,30 @@
+body {
+  margin: 0;
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+
+main {
+  max-width: 62rem;
+  margin: 2rem auto;
+  padding: 0 1rem;
+}
+
+h1, h2 { line-height: 1.2; }
+fieldset { margin: 1rem 0; }
+
+.fields, .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .55rem 1rem;
+}
+
+label { display: grid; }
+input { width: 8rem; }
+input, select, button { font: inherit; }
+button { padding: .25rem .55rem; }
+pre {
+  padding: .75rem;
+  border: 1px solid currentColor;
+  overflow: auto;
+}
