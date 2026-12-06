@@ -1,4 +1,4 @@
-"""Build the static diagnostic site from the current checkout."""
+"""Build the static game and diagnostic site from the current checkout."""
 
 import argparse
 from pathlib import Path
@@ -7,7 +7,8 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 WEB = Path(__file__).resolve().parent
 ROOT = WEB.parent
-STATIC = ("index.html", "style.css", "app.js", "client.js", "worker.js", "THIRD_PARTY_NOTICES.md",
+STATIC = ("index.html", "style.css", "app.js", "board.js", "client.js", "worker.js",
+          "diagnostics.html", "diagnostics.css", "diagnostics.js", "THIRD_PARTY_NOTICES.md",
           "PYODIDE_LICENSE.txt", "CPYTHON_LICENSE.txt")
 EXCLUDED = {"__main__.py", "cli.py", "hint_presentation.py", "hints.py"}
 

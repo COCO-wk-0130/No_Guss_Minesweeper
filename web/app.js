@@ -1,122 +1,199 @@
+import { BoardView } from "./board.js";
 import { GameClient } from "./client.js";
 
+const byId = id => document.getElementById(id);
+const mode = byId("game-mode");
+const size = byId("board-size");
+const difficulty = byId("difficulty");
+const status = byId("status");
 const client = new GameClient();
-const form = document.querySelector("#options");
-const runtime = document.querySelector("#runtime");
-const status = document.querySelector("#operation-status");
-const board = document.querySelector("#board");
-const output = document.querySelector("#result");
-const generateButton = form.querySelector("button[type='submit']");
-const cancelButton = document.querySelector("#cancel");
-const retryButton = document.querySelector("#retry");
-const operations = [...form.querySelectorAll("[data-operation]")];
+const board = new BoardView(byId("board"), play);
+
 let phase = "loading";
-let game = false;
-let generation = 0;
+let presets, prepared, committed, failedPosition;
+let busy = false;
+let generationId = 0;
 
-function controls() {
-  generateButton.disabled = phase !== "ready";
-  cancelButton.disabled = phase !== "generating";
-  for (const button of operations) {
-    const isStandalone = ["initialize", "core_check"].includes(button.dataset.operation);
-    button.disabled = phase !== "ready" || (!isStandalone && !game);
+const settings = () => ({ mode: mode.value, size: size.value, difficulty: difficulty.value });
+const canPlay = () => phase === "game" && committed.snapshot.state === "ACTIVE";
+const canPrepare = () => Boolean(presets) && !busy && phase !== "generating";
+const failureMessages = new Set(["ATTEMPT_LIMIT", "EXECUTION_TIMEOUT"]);
+
+function render() {
+  const ready = phase === "ready";
+  const game = phase === "game";
+  const active = canPlay();
+  const snapshot = game ? committed.snapshot : presets?.[prepared.size];
+  byId("settings").disabled = !canPrepare();
+  byId("new-game").disabled = !canPrepare();
+  byId("difficulty-setting").hidden = mode.value !== "verified";
+  difficulty.disabled = mode.value !== "verified";
+  byId("settings-note").hidden = !game;
+  byId("restart").disabled = !game || busy;
+  byId("cancel").hidden = phase !== "generating";
+  byId("retry").hidden = phase !== "load-error" && !(ready && failedPosition);
+  byId("resume").hidden = !ready || !committed;
+  byId("mine-count").textContent = snapshot ? snapshot.mine_count - (snapshot.flags ?? 0) : "—";
+  updateClock();
+  board.render(snapshot, (ready || active) && !busy, busy || phase === "loading" || phase === "generating");
+}
+
+function announce(message) {
+  status.dataset.phase = phase === "game" ? committed.snapshot.state.toLowerCase() : phase;
+  status.textContent = message;
+  render();
+}
+
+function updateClock() {
+  const clock = phase === "game" ? committed.clock : null;
+  const elapsed = clock ? clock.elapsed + (clock.started === null ? 0 : performance.now() - clock.started) : 0;
+  const seconds = Math.floor(elapsed / 1000);
+  const text = [Math.floor(seconds / 60), seconds % 60].map(value => String(value).padStart(2, "0")).join(":");
+  if (byId("timer").textContent !== text) byId("timer").textContent = text;
+}
+
+function pauseClock() {
+  const clock = committed?.clock;
+  if (clock && clock.started !== null) {
+    clock.elapsed += performance.now() - clock.started;
+    clock.started = null;
   }
 }
 
-async function start() {
-  phase = "loading";
-  controls();
-  retryButton.hidden = true;
-  runtime.textContent = "Loading Python in a worker…";
-  try {
-    const info = await client.initialize();
-    runtime.textContent = `Pyodide ${info.version} · Python ${info.python} · Runtime ${Math.round(info.runtimeMs)} ms · Core download ${Math.round(info.bundleMs)} ms · Core initialization ${Math.round(info.moduleMs)} ms`;
-    status.textContent = "Ready.";
-    phase = "ready";
-  } catch (error) {
-    runtime.textContent = `Initialization failed. ${error.message}`;
-    retryButton.hidden = false;
-  }
-  controls();
-}
-
-function inputs() {
-  const data = new FormData(form);
-  const config = { mode: data.get("mode"), size: data.get("size"), difficulty: data.get("difficulty"),
-    position: [Number(data.get("row")) - 1, Number(data.get("column")) - 1] };
-  if (data.get("seed") !== "") {
-    const seed = Number(data.get("seed"));
-    if (!Number.isSafeInteger(seed)) throw new Error("Seed must be an integer in JavaScript's safe range.");
-    config.seed = seed;
-  }
-  return config;
-}
-
-function show(result, elapsed) {
-  const state = result.cells ? result : result.state?.cells ? result.state : null;
-  if (state) {
-    game = true;
-    const cells = state.cells.map(cell => cell.clue ?? ({
-      HIDDEN: "·", FLAGGED: "F", EXPLODED: "X", MINE: "*", WRONG_FLAG: "!"
-    })[cell.state]);
-    const rows = [];
-    for (let row = 0; row < state.rows; row++) {
-      rows.push(cells.slice(row * state.columns, (row + 1) * state.columns).join(" "));
-    }
-    board.textContent = rows.join("\n");
-  }
-  const details = state
-    ? { ...result, ...(result.cells ? { cells: undefined } : { state: { ...state, cells: undefined } }) }
-    : result;
-  output.textContent = JSON.stringify({ ...details, round_trip_ms: elapsed }, null, 2);
-  status.textContent = typeof details.status === "string" ? details.status : "Operation completed.";
-}
-
-form.addEventListener("submit", async event => {
-  event.preventDefault();
-  if (phase !== "ready") return;
-  phase = "generating";
-  controls();
-  const revision = ++generation;
-  const startTime = performance.now();
-  status.textContent = "Preparing the generation worker…";
-  try {
-    const result = await client.generate(inputs(), () => {
-      status.textContent = "Generating in the worker…";
-    });
-    if (revision === generation) show(result, performance.now() - startTime);
-  } catch (error) {
-    if (revision === generation) status.textContent = error.message;
-  } finally {
-    if (revision === generation) {
-      phase = "ready";
-      controls();
-    }
-  }
-});
-
-cancelButton.addEventListener("click", () => {
-  if (!client.cancel()) return;
-  generation++;
+function prepare() {
+  if (!canPrepare()) return;
+  pauseClock();
   phase = "ready";
-  status.textContent = "Generation cancelled.";
-  controls();
-});
-retryButton.addEventListener("click", start);
-for (const button of operations) {
-  button.addEventListener("click", async () => {
-    phase = "working";
-    controls();
-    const startTime = performance.now();
-    try {
-      show(await client.call(button.dataset.operation, inputs()), performance.now() - startTime);
-    } catch (error) {
-      status.textContent = error.message;
-    } finally {
-      phase = "ready";
-      controls();
-    }
-  });
+  prepared = settings();
+  failedPosition = null;
+  announce("Choose a cell to start.");
 }
 
-start();
+function showGame(message) {
+  phase = "game";
+  failedPosition = null;
+  const state = committed.snapshot.state;
+  if (state === "ACTIVE") committed.clock.started ??= performance.now();
+  else pauseClock();
+  announce(message || {
+    ACTIVE: "Game in progress.",
+    WON: "You won! Every safe cell is revealed.",
+    LOST: "You hit a mine. Restart to try this board again.",
+  }[state]);
+}
+
+async function initialize() {
+  phase = "loading";
+  announce("Loading the game…");
+  try {
+    await client.initialize();
+    presets = await client.call("presets");
+    for (const option of size.options) {
+      const { rows, columns } = presets[option.value];
+      option.textContent = `${option.textContent} · ${rows} × ${columns}`;
+    }
+    prepare();
+  } catch (error) {
+    console.error(error);
+    phase = "load-error";
+    announce("The game couldn’t load. Check your connection and retry.");
+  }
+}
+
+async function generate(position) {
+  const id = ++generationId;
+  phase = "generating";
+  failedPosition = position;
+  announce(prepared.mode === "verified" ? "Generating and verifying a board…" : "Generating a board…");
+  try {
+    const result = await client.generate({ ...prepared, position });
+    if (id !== generationId) return;
+    if (result.status === "ACCEPTED") {
+      committed = { snapshot: result.state, clock: { elapsed: 0, started: null } };
+      showGame();
+      return;
+    }
+    phase = "ready";
+    if (failureMessages.has(result.status)) {
+      announce("No verified board matched these settings within the generation limit. Retry or change settings.");
+    } else {
+      console.error("Generation failed", result.status);
+      announce("The board couldn’t be verified. Retry or change settings.");
+    }
+  } catch (error) {
+    if (id !== generationId) return;
+    console.error(error);
+    phase = "ready";
+    announce("The board couldn’t be generated. Check your connection and retry.");
+  }
+}
+
+function cancel() {
+  if (phase !== "generating") return;
+  generationId++;
+  client.cancel();
+  phase = "ready";
+  announce("Generation cancelled. Retry or select another cell.");
+}
+
+function play(action, position, state) {
+  if (busy) return;
+  if (phase === "ready" && action === "reveal") {
+    void generate(position);
+    return;
+  }
+  if (!canPlay()) return;
+  const operation = action === "reveal" && state === "REVEALED" ? "chord" : action;
+  void gameAction(operation, { position });
+}
+
+async function gameAction(operation, data) {
+  if (busy || phase !== "game") return;
+  busy = true;
+  render();
+  try {
+    const result = await client.call(operation, data);
+    busy = false;
+    const previous = committed.snapshot;
+    committed.snapshot = result;
+    if (operation === "restart") {
+      committed.clock = { elapsed: 0, started: null };
+    }
+    const changed = operation === "restart" || result.state !== previous.state ||
+      result.cells.some((cell, index) => cell.state !== previous.cells[index].state);
+    if (changed) {
+      showGame();
+    } else {
+      render();
+    }
+  } catch (error) {
+    console.error(error);
+    busy = false;
+    committed = null;
+    prepare();
+    announce("The game stopped unexpectedly. Choose a cell to start again.");
+  }
+}
+
+byId("settings").addEventListener("change", () => {
+  if (phase === "ready") prepare();
+  else render();
+});
+byId("new-game").addEventListener("click", () => {
+  prepare();
+  board.tiles[board.focusIndex]?.focus({ preventScroll: true });
+});
+byId("restart").addEventListener("click", () => gameAction("restart"));
+byId("cancel").addEventListener("click", cancel);
+byId("retry").addEventListener("click", () => {
+  if (phase === "load-error") void initialize();
+  else if (phase === "ready" && failedPosition) void generate(failedPosition);
+});
+byId("resume").addEventListener("click", () => {
+  if (phase !== "ready" || !committed) return;
+  showGame();
+  board.tiles[board.focusIndex]?.focus({ preventScroll: true });
+});
+setInterval(updateClock, 200);
+document.addEventListener("visibilitychange", updateClock);
+void initialize();

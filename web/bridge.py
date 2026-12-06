@@ -153,6 +153,12 @@ class Session:
     def execute(self, operation, data):
         if operation == "core_check":
             return core_check()
+        if operation == "presets":
+            return {
+                preset.name: {"rows": preset.config.rows, "columns": preset.config.columns,
+                              "mine_count": preset.config.mine_count}
+                for preset in BoardPreset
+            }
         if operation == "initialize":
             config, mode = self.settings(data)
             self.game, self.mode = Game(config), mode

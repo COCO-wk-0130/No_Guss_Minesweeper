@@ -5,8 +5,10 @@ import pytest
 
 from minesweeper.board import Board, BoardConfig
 from minesweeper.game import Game
+from minesweeper.solution_trace import TraceVerificationError
 from minesweeper.solver import SolverView
 from minesweeper.solver_session import view_from_game
+from web import bridge
 from web.bridge import Session, core_check, handle_json, next_region
 
 
@@ -40,6 +42,22 @@ def test_generation_verified_and_failed_request_preserves_game():
     traditional = session.execute("generate", {**data, "mode": "traditional"})
     assert traditional["proof"] == "not_applicable"
     assert traditional["state"]["cells"][40]["state"] == "REVEALED"
+
+
+def test_failed_independent_replay_cannot_replace_committed_game(monkeypatch):
+    session = Session()
+    opening = {"size": "SMALL", "position": [4, 4], "seed": 0}
+    previous = session.generate({**opening, "mode": "traditional"})["state"]
+
+    def fail_replay(*args, **kwargs):
+        raise TraceVerificationError("Rejected replay fixture")
+
+    monkeypatch.setattr(bridge, "verify_trace", fail_replay)
+    result = session.generate(opening)
+    assert result["status"] == "PROOF_REPLAY_FAILED"
+    assert result["proof"] == "failed"
+    assert "state" not in result
+    assert session.visible() == previous
 
 
 def test_game_initializer_blocks_unverified_reveal_and_bad_request_is_serializable():

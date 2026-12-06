@@ -129,7 +129,7 @@ def test_actual_browser_under_repository_subpath(tmp_path):
                 }""", CASES)
             page.close()
             page = context.new_page()
-            page.goto(root)
+            page.goto(root + "diagnostics.html")
             page.get_by_text("Pyodide 314.0.8", exact=False).wait_for()
             page.get_by_role("button", name="Check proof fixture").click()
             page.locator("#result").get_by_text("bad_proof_rejected", exact=False).wait_for()

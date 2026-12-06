@@ -1,18 +1,42 @@
-# Web Demo diagnostics
+# No-Guess Minesweeper web demo
 
-From the root of the web-demo checkout, build a fresh static site and serve its parent directory.
+## Run locally
+
+From the root of the `feature/web-demo` checkout, run these PowerShell commands. Each build uses a fresh timestamped directory. If a server is already running on port 8000, stop it before restarting.
 
 ```powershell
-python web/build.py .release/web-site/No_Guss_Minesweeper
-python -m http.server 8000 --bind 127.0.0.1 --directory .release/web-site
+$site = Join-Path '.release' ('web-demo-phase-02-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+python web/build.py (Join-Path $site 'No_Guss_Minesweeper')
+python -m http.server 8000 --bind 127.0.0.1 --directory $site
 ```
 
-Open <http://127.0.0.1:8000/No_Guss_Minesweeper/> in a browser. Python runs only in the Web Worker. The browser needs HTTPS access to the pinned Pyodide CDN assets. The launch command uses developer Python for the local static server. Players only need a browser.
+Open <http://127.0.0.1:8000/No_Guss_Minesweeper/>. Players need a browser with Web Workers and WebAssembly and HTTPS access to the pinned Pyodide CDN for runtime initialization. Python is required on the machine that builds or serves the files with the commands above. The statically served demo uses repository-relative URLs and requires no server-side game service.
 
-Wait for the runtime status, choose a board and its first-click coordinates, and select **Generate**. The same one-based coordinates drive the board actions. **Check proof fixture** verifies one fixed deduction and rejects a deliberately false claim. **Inspect reasoning region** returns revealed clue positions as zero-based coordinate pairs.
+## Play
 
-The destination is disposable. Choose a fresh output directory when rebuilding. For a future GitHub Pages workflow use the generated project directory as the static artifact root. All project assets and worker URLs are repository-relative. The only external runtime requests are the upstream Pyodide files. [Runtime notices](THIRD_PARTY_NOTICES.md)
+The defaults are **Verified No-Guess**, **Small**, and **Any** logical difficulty. Choose **Traditional** for ordinary first-click-safe play, which can require guessing. Both modes offer Small (9 × 9, 10 mines), Medium (16 × 16, 40 mines), and Large (16 × 30, 99 mines). Verified mode accepts a board only after its logical solution trace is independently replayed. Easy, Normal, Hard, and Expert request an exact reasoning tier. Logical difficulty describes the reasoning required and can be selected independently of board size.
 
-## Development verification
+1. Choose a covered cell to generate the board and make your first reveal. Flags are available once the board opens.
+2. Reveal all safe cells to win. The mine counter is total mines minus placed flags. The timer starts on the successful first reveal and stops when the game ends.
+3. **New Game** prepares a fresh board using the selected settings. **Restart** replays the original opening on the same layout, with the timer reset. Changes to settings during play apply when you select **New Game**.
+4. **Cancel** stops pending generation. **Retry** uses the same settings and first cell. You can also choose another cell, change settings, or resume the previous game when available.
 
-Run the Python bridge checks with `python -m pytest web/tests/test_bridge.py`. For the end-to-end browser check, install Playwright in a development virtual environment and run `python -m pytest -s web/tests/test_browser.py`. The browser test uses installed Edge by default. Set `WEB_DEMO_BROWSER=chromium` to use Playwright's Chromium instead. Browser tests run a temporary loopback static server under a repository subpath and print timing observations.
+| Input | Reveal and chord | Flag and unflag |
+| --- | --- | --- |
+| Mouse | Left-click a covered cell to reveal. Left-click a revealed number to reveal its unflagged neighbors when the adjacent flag count matches that number. | Right-click a covered or flagged cell. |
+| Keyboard | Tab to the board. Use arrow keys to move, then Enter or Space to reveal or chord. | Press F on a covered or flagged cell. |
+
+The demo is scoped to desktop browser gameplay. Exact-tier generation can reach its attempt or time limit. You can retry or change settings. Sessions live in the current tab, and refreshing ends the session. [Phase 2 report](../reports/WEB_PHASE_02_REPORT.md)
+
+## Diagnostics and tests
+
+Open <http://127.0.0.1:8000/No_Guss_Minesweeper/diagnostics.html> for the Phase 1 compatibility tools. Coordinates in the diagnostic form start at 1. It includes a fixed proof fixture, visible-board output, solver-region inspection, and internal timings. [Runtime notices](THIRD_PARTY_NOTICES.md)
+
+In a Python development environment with pytest and Playwright installed, run:
+
+```powershell
+python -m pytest web/tests/test_bridge.py
+python -m pytest -s web/tests/test_browser.py web/tests/test_playable.py
+```
+
+The end-to-end checks use locally installed Microsoft Edge by default and run a temporary loopback server. For Playwright Chromium, install it with `python -m playwright install chromium` and set `$env:WEB_DEMO_BROWSER = 'chromium'`. For Firefox or WebKit, install the relevant Playwright browser and set `WEB_DEMO_BROWSER` to `firefox` or `webkit`, then run `python -m pytest -s web/tests/test_playable.py`. To save the desktop screenshot during the Edge run, set `$env:WEB_DEMO_SCREENSHOTS = 'reports/screenshots'`.

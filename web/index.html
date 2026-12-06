@@ -3,54 +3,81 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
-  <title>No-Guess Minesweeper · Browser diagnostics</title>
+  <meta name="color-scheme" content="light">
+  <title>No-Guess Minesweeper</title>
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.js"></script>
 </head>
 <body>
-  <main>
-    <h1>No-Guess Minesweeper</h1>
-    <p>Browser compatibility diagnostics</p>
-    <p id="runtime" role="status">Loading Python in a worker…</p>
-    <form id="options">
-      <fieldset>
-        <legend>Board generation</legend>
-        <div class="fields">
-          <label>Size <select name="size"><option>SMALL</option><option>MEDIUM</option><option>LARGE</option></select></label>
-          <label>Mode <select name="mode"><option value="verified">Verified</option><option value="traditional">Traditional</option></select></label>
-          <label>Difficulty <select name="difficulty"><option value="any">Any</option><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option><option value="expert">Expert</option></select></label>
-          <label>Row <input name="row" type="number" min="1" value="5" required></label>
-          <label>Column <input name="column" type="number" min="1" value="5" required></label>
-          <label>Seed (optional) <input name="seed" type="number" step="1"></label>
+  <main class="shell">
+    <header class="page-heading">
+      <div class="mark" aria-hidden="true"><span></span><span>1</span><span>⚑</span><span></span></div>
+      <div><h1>No-Guess Minesweeper</h1><p>Reveal every safe cell. Flag the mines as you go.</p></div>
+    </header>
+    <div class="layout">
+      <aside class="settings" aria-labelledby="settings-title">
+        <h2 id="settings-title">Game settings</h2>
+        <fieldset id="settings" disabled>
+          <label for="game-mode">Mode</label>
+          <select id="game-mode">
+            <option value="verified">Verified No-Guess</option>
+            <option value="traditional">Traditional</option>
+          </select>
+          <label for="board-size">Board size</label>
+          <select id="board-size">
+            <option value="SMALL">Small</option>
+            <option value="MEDIUM">Medium</option>
+            <option value="LARGE">Large</option>
+          </select>
+          <div id="difficulty-setting">
+            <label for="difficulty">Logical difficulty</label>
+            <select id="difficulty" aria-describedby="difficulty-help">
+              <option value="any">Any</option>
+              <option value="easy">Easy</option>
+              <option value="normal">Normal</option>
+              <option value="hard">Hard</option>
+              <option value="expert">Expert</option>
+            </select>
+            <p id="difficulty-help">Difficulty describes the reasoning needed to solve a board. Board size is a separate setting.</p>
+          </div>
+          <button id="new-game" class="primary" type="button" disabled>New Game</button>
+        </fieldset>
+        <p id="settings-note" hidden>Changes apply when you select New Game.</p>
+      </aside>
+      <section class="game" aria-label="Game">
+        <div class="toolbar">
+          <dl class="stats">
+            <div><dt>Mines left</dt><dd id="mine-count">—</dd></div>
+            <div><dt>Time</dt><dd id="timer">00:00</dd></div>
+          </dl>
+          <div class="actions">
+            <button id="restart" type="button" disabled>Restart</button>
+          </div>
         </div>
-        <p>Row and column start at 1. The same coordinates apply to board actions.</p>
-        <div class="actions">
-          <button type="submit" disabled>Generate</button>
-          <button type="button" data-operation="initialize" disabled>Initialize</button>
-          <button type="button" id="cancel" disabled>Cancel</button>
-          <button type="button" id="retry" hidden>Retry Python</button>
+        <div class="feedback">
+          <p id="status" role="status" data-phase="loading">Loading the game…</p>
+          <div class="recovery">
+            <button id="cancel" type="button" hidden>Cancel</button>
+            <button id="retry" type="button" hidden>Retry</button>
+            <button id="resume" type="button" hidden>Resume previous</button>
+          </div>
         </div>
-      </fieldset>
-      <fieldset id="operations">
-        <legend>Board actions</legend>
-        <div class="actions">
-          <button type="button" data-operation="reveal" disabled>Reveal</button>
-          <button type="button" data-operation="flag" disabled>Toggle flag</button>
-          <button type="button" data-operation="chord" disabled>Chord</button>
-          <button type="button" data-operation="restart" disabled>Restart</button>
-          <button type="button" data-operation="status" disabled>Status</button>
-          <button type="button" data-operation="hint" disabled>Inspect reasoning region</button>
-          <button type="button" data-operation="core_check" disabled>Check proof fixture</button>
+        <div class="board-area">
+          <div class="board-scroll" id="board-scroll">
+            <div class="board" id="board" role="group" aria-label="Minesweeper board" aria-busy="true"></div>
+          </div>
         </div>
-      </fieldset>
-    </form>
-    <p id="operation-status" role="status">Awaiting initialization.</p>
-    <h2>Visible board</h2>
-    <pre id="board">No board yet.</pre>
-    <h2>Result and timing</h2>
-    <pre id="result">No operation yet.</pre>
-    <p><a href="THIRD_PARTY_NOTICES.md">Third-party notices</a> · <a href="LICENSE">Project license</a></p>
+        <section class="controls" aria-labelledby="controls-title">
+          <h2 id="controls-title">How to Play</h2>
+          <ul>
+            <li><strong>Left-click</strong> a covered cell to reveal it.</li>
+            <li><strong>Right-click</strong> a covered or flagged cell to place or remove a flag.</li>
+            <li><strong>Chord</strong> by left-clicking a revealed number when the adjacent flag count matches it. This reveals its unflagged neighbors.</li>
+          </ul>
+          <p>Use arrow keys to move, Enter or Space to reveal or chord, and F to toggle a flag.</p>
+        </section>
+      </section>
+    </div>
   </main>
 </body>
 </html>
