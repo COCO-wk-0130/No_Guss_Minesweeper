@@ -47,4 +47,15 @@ Open <http://127.0.0.1:8002/No_Guss_Minesweeper/>. Start a Large game and right-
 
 ## Release verification
 
-The final targeted Edge and bridge suite passed all 10 checks, and the production build validated all 11 deployment files and 22 core ZIP members. The public deployment and browser validation are pending.
+The final targeted Edge and bridge suite passed all 10 checks, and the production build validated all 11 deployment files and 22 core ZIP members. The staged review covered the seven intended files. The Python core and deployment workflow match the pre-patch revision.
+
+- **Deployed revision** · `0b4819afbe0c6c05a7d0cc3837139c02c3a600fc`
+- **Deployment** · Build and deploy succeeded. [GitHub Pages run 47683522458](https://github.com/COCO-wk-0130/No_Guss_Minesweeper/actions/runs/47683522458)
+- **Website** · [No-Guess Minesweeper](https://coco-wk-0130.github.io/No_Guss_Minesweeper/)
+- **Release** · [v1.1.2 — Board Interaction Fix](https://github.com/COCO-wk-0130/No_Guss_Minesweeper/releases/tag/v1.1.2) was published after public verification. The annotated `v1.1.2` tag resolves to the deployed revision. The release has zero uploaded assets.
+
+Fresh Edge 158.0.4370.61 contexts verified zero gaps and zero cell margins and corner radii on the live site. Right-clicks at the cell center, both types of edge, and a four-cell corner cancelled the browser menu and changed exactly one flag. Frame clicks changed no cells, and outside clicks left the browser menu event uncancelled. All 480 Large cells fit at the five tested desktop viewports, including after resizing an active game.
+
+Verified and Traditional games opened successfully. Reveal, flagged-cell protection, unflagging, chord, Restart, and New Game worked with no page errors. The served assets and Python ZIP members matched the release commit and production configuration.
+
+The 22 CSS pixel cell minimum still allows scrolling in very short or narrow viewports. Startup requires access to the Pyodide CDN, and exact-tier generation can exhaust its existing budget.
