@@ -345,6 +345,66 @@ def test_desktop_complete_games_and_recovery(engine, site):
     context.close()
 
 
+def test_desktop_right_click_at_cell_boundaries(engine, site):
+    browser, _ = engine
+    context = browser.new_context(viewport={"width": 1366, "height": 768})
+    context.add_init_script(SEED_GENERATION)
+    page = context.new_page()
+    page.goto(site)
+    phase(page, "ready")
+    page.get_by_label("Mode", exact=True).select_option("traditional")
+    cell(page, *OPENING).click()
+    phase(page, "active")
+    opening = snapshot(page)
+    page.evaluate("""window.addEventListener("contextmenu", event => {
+        window.lastBoardMenu = {
+            cancelled: event.defaultPrevented,
+            index: event.target.closest(".tile")?.dataset.index ?? null,
+        };
+    })""")
+
+    # Use a covered 2 × 2 block so either side of each mathematical seam is flaggable.
+    columns = SMALL.columns
+    row, col = next((r, c) for r in range(SMALL.rows - 1) for c in range(columns - 1)
+                    if all(opening[(r + dr) * columns + c + dc]["state"] == "HIDDEN"
+                           for dr, dc in ((0, 0), (0, 1), (1, 0), (1, 1))))
+    anchor = cell(page, row, col).bounding_box()
+    x, y, width, height = (anchor[key] for key in ("x", "y", "width", "height"))
+
+    def right_click(x, y):
+        page.evaluate("window.lastBoardMenu = null")
+        before = page.evaluate("operations.length")
+        page.mouse.click(x, y, button="right")
+        assert page.evaluate("lastBoardMenu") is not None
+        return page.evaluate("lastBoardMenu"), page.evaluate("start => operations.slice(start)", before)
+
+    for point in ((x + width / 2, y + height / 2), (x + width, y + height / 2),
+                  (x + width / 2, y + height), (x + width, y + height)):
+        menu, operations = right_click(*point)
+        assert menu["cancelled"] and menu["index"] is not None, (point, menu)
+        assert operations == ["flag"]
+        index = int(menu["index"])
+        tile = page.locator(f'.tile[data-index="{index}"]')
+        expect(tile).to_have_attribute("data-state", "FLAGGED")
+        expect(page.locator("#mine-count")).to_have_text("9")
+        expected = opening.copy()
+        expected[index] = {"state": "FLAGGED", "clue": ""}
+        assert snapshot(page) == expected
+
+        unflag_menu, operations = right_click(*point)
+        assert unflag_menu == menu and operations == ["flag"]
+        expect(tile).to_have_attribute("data-state", "HIDDEN")
+        expect(page.locator("#mine-count")).to_have_text("10")
+        assert snapshot(page) == opening
+
+    for selector, inside in ((".board-area", True), ("#board-scroll", True), (PHASE, False)):
+        box = page.locator(selector).bounding_box()
+        menu, operations = right_click(box["x"] + 1, box["y"] + box["height"] / 2)
+        assert menu == {"cancelled": inside, "index": None} and operations == []
+    assert snapshot(page) == opening
+    context.close()
+
+
 def test_desktop_board_autofit_preserves_game(engine, site):
     browser, name = engine
     viewports = [(1280, 720), (1366, 768), (1920, 1080), (2560, 1440), (2560, 1265)]
@@ -368,13 +428,16 @@ def test_desktop_board_autofit_preserves_game(engine, site):
             const frame = area.getBoundingClientRect();
             const tile = board.firstElementChild;
             const tileBounds = tile.getBoundingClientRect();
-            const gap = parseFloat(getComputedStyle(board).gap);
+            const tileStyle = getComputedStyle(tile);
+            const gridStyle = getComputedStyle(board);
             return {
                 width: tileBounds.width, height: tileBounds.height,
-                symbol: parseFloat(getComputedStyle(tile).fontSize),
+                symbol: parseFloat(tileStyle.fontSize),
                 availableWidth: area.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
                 availableHeight: area.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom),
-                gap,
+                spacing: [gridStyle.rowGap, gridStyle.columnGap, tileStyle.margin, tileStyle.borderRadius],
+                horizontalSeam: tile.nextElementSibling.getBoundingClientRect().left - tileBounds.right,
+                verticalSeam: board.children[Number(board.dataset.columns)].getBoundingClientRect().top - tileBounds.bottom,
                 boardBounds: [bounds.left, bounds.top, bounds.right, bounds.bottom],
                 settingsWidth: document.querySelector(".settings").getBoundingClientRect().width,
                 boardFits: bounds.top >= 0 && bounds.left >= 0 &&
@@ -389,14 +452,15 @@ def test_desktop_board_autofit_preserves_game(engine, site):
     def assert_fit(rows, columns):
         dimensions = geometry(rows, columns)
         assert dimensions["boardFits"] and dimensions["pageFits"], json.dumps(dimensions)
+        assert dimensions["spacing"] == ["0px"] * 4
+        assert dimensions["horizontalSeam"] == pytest.approx(0, abs=0.02)
+        assert dimensions["verticalSeam"] == pytest.approx(0, abs=0.02)
         assert dimensions["width"] == pytest.approx(dimensions["height"], abs=0.03)
         assert dimensions["settingsWidth"] <= 236
         assert dimensions["symbol"] == pytest.approx(0.55 * dimensions["width"], abs=0.03)
         assert dimensions["symbol"] >= 12
         # The viewport APIs round the content box to CSS pixels.
-        gap = dimensions["gap"]
-        maximum = min((dimensions["availableWidth"] - (columns - 1) * gap) / columns,
-                      (dimensions["availableHeight"] - (rows - 1) * gap) / rows)
+        maximum = min(dimensions["availableWidth"] / columns, dimensions["availableHeight"] / rows)
         assert dimensions["width"] == pytest.approx(min(40, maximum), abs=0.1)
         return round(dimensions["width"], 2)
 
@@ -413,7 +477,7 @@ def test_desktop_board_autofit_preserves_game(engine, site):
 
     large = BoardPreset.LARGE.config
     wide_ready = geometry(large.rows, large.columns)
-    assert wide_ready["availableWidth"] >= 1258
+    assert wide_ready["availableWidth"] >= 1200
     screenshot(page, name, "web_v1.1.1_large_2560x1265.png", full_page=False)
     opening = (8, 15)
     page.get_by_label("Mode", exact=True).select_option("traditional")

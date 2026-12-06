@@ -19,7 +19,7 @@ button:focus-visible, select:focus-visible { outline: 3px solid #107153; outline
   block-size: 100dvh; max-width: 1280px; margin: 0 auto;
   padding: clamp(12px, 2dvh, 30px) clamp(12px, 4vw, 42px);
 }
-/* A 30-column board needs 1258px at the preferred cell size, plus settings and gutters. */
+/* A 30-column board needs 1200px at the preferred cell size, plus settings and gutters. */
 .shell:has(.board[data-columns="30"]) { max-width: 1680px; }
 .page-heading { display: flex; align-items: center; gap: 15px; margin: 0 0 clamp(12px, 2dvh, 26px); }
 .page-heading h1 { margin: 0; font-size: clamp(1.45rem, 4.6vw, 2.55rem); line-height: 1.08; letter-spacing: -.045em; }
@@ -66,19 +66,15 @@ button:focus-visible, select:focus-visible { outline: 3px solid #107153; outline
 .board {
   --columns: 1;
   --rows: 1;
-  --gap: 2px;
   /* Use the board area's content box, after the surrounding UI takes its space. */
-  --cell: clamp(22px, min(
-    calc((100cqw - (var(--columns) - 1) * var(--gap)) / var(--columns)),
-    calc((100cqh - (var(--rows) - 1) * var(--gap)) / var(--rows))
-  ), 40px);
+  --cell: clamp(22px, min(calc(100cqw / var(--columns)), calc(100cqh / var(--rows))), 40px);
   display: grid; flex: none; grid-template-columns: repeat(var(--columns), var(--cell));
   grid-template-rows: repeat(var(--rows), var(--cell));
-  gap: var(--gap); width: max-content; margin: auto; border-radius: 5px; user-select: none;
+  gap: 0; width: max-content; margin: auto; user-select: none;
 }
 .board:empty { display: none; }
 .tile {
-  display: grid; place-items: center; padding: 0; min-width: 0; border-radius: 4px;
+  display: grid; place-items: center; margin: 0; padding: 0; min-width: 0; border-radius: 0;
   border: 1px solid #8fb398; background: #b7d3b6; box-shadow: inset 0 -2px #93b297, inset 0 1px #d3e5cf;
   color: #173e31; font-size: calc(var(--cell) * .55); font-weight: 800; line-height: 1;
 }

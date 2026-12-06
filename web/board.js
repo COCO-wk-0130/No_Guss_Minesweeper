@@ -27,11 +27,10 @@ export class BoardView {
       const tile = tileFrom(event);
       if (tile) play("reveal", this.position(tile), tile.dataset.state);
     });
-    element.addEventListener("contextmenu", event => {
-      const tile = tileFrom(event);
-      if (!tile) return;
+    element.closest(".board-area").addEventListener("contextmenu", event => {
       event.preventDefault();
-      if (event.button === 2) play("flag", this.position(tile), tile.dataset.state);
+      const tile = tileFrom(event);
+      if (tile && event.button === 2) play("flag", this.position(tile), tile.dataset.state);
     });
     element.addEventListener("keydown", event => {
       const tile = tileFrom(event);
