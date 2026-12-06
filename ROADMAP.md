@@ -79,8 +79,43 @@ Reuse the solver with visible information. Treat player flags as assumptions and
 
 ## Phase 9 — Release
 
-- Publish a complete README with installation and execution instructions, architecture documentation, algorithm explanations, benchmark results, and known limitations.
-- Include screenshots, package the desktop executable, and prepare the version 1.0 release.
+- Publish version 1.0.0 as the completed MIT-licensed Python reference implementation for desktop and terminal play. Include setup, controls, limitations, development tests and source validation. [Source release validation](reports/PHASE_09_SOURCE_REPORT.md)
+- Preserve the Windows packaging work and candidate evidence locally. The PyInstaller binary release is deferred because Microsoft runtime redistribution requirements remain unresolved.
+
+## Future Godot migration
+
+Use Godot Standard Edition, GDScript and matching official export templates for Windows and web. Validate the Compatibility Renderer on both targets. Keep Python as a reference implementation and development-time verification tool. The exported game will run natively in Godot without a Python runtime, integration plugin, backend process, PyInstaller or unnecessary native or proprietary dependencies. Prioritize correctness, licensing clarity, deployment reliability, maintainability, performance, cross-platform compatibility and player experience. [Godot Windows export](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_windows.html) · [Godot web export](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_web.html)
+
+### Scope and hints
+
+Migrate board representation, game rules and sessions, BASIC and SUBSET reasoning, component CSP search, global constraints, verified generation, independent proof checking, logical difficulty and essential controls. Rebuild the GUI for Godot. Review optional Python features for player value before carrying them forward.
+
+On a hint request, snapshot the visible state, invoke the game solver, independently verify its next valid deduction, and highlight the relevant clue region or regions without revealing the deduction's answer. Pass only visible facts and logically established mines to the solver. Player flags are unproven annotations. Exclude hidden layouts and generation-time solution traces from live hint inputs. A hint leaves game state untouched, clears after a board change, supports disconnected and globally constrained regions, and shows no highlight when there is no verified deduction. Preserve internal traces for testing and debugging. The Godot UI uses a single highlight action. Text explanations, answer reveals, staged progression, separate hint deduction and ranking, and incorrect-flag diagnosis stay with the Python reference.
+
+### Functional verification
+
+Share fixed layouts, visible snapshots, expected deductions and outcomes between Python and GDScript. Compare both with the functional specification and independent or exhaustive oracles. Use parameterized fixtures, small-board exhaustive checks and randomized invariant tests where useful. Identical seeds need not yield identical boards unless a shared random-number implementation is adopted. Check integer precision and overflow in counts and seeds, ordering and equality in collections, random generation, and scheduling and cancellation on Windows and the web.
+
+| Requirement | Verification method | Expected behavior and edge cases | Godot result |
+| --- | --- | --- | --- |
+| Game rules and session transitions | Fixed replay fixtures and invariants | Reveal, flags, chord, flood, win, loss and restart preserve state rules. Cover incorrect flags, repeated moves and terminal states. | Pending |
+| Layout, dimensions and opening | Parameterized layouts and randomized counts | Validate board bounds and mine totals. First reveal is safe even on narrow or dense boards. | Pending |
+| Verified no-guess generation | Independently replay the winning proof for accepted layouts | Every accepted start has a verified solution. Cover rejected, stalled, ambiguous and budget-limited candidates. | Pending |
+| Solver and global constraints | Exhaustive small-layout oracle and fixed BASIC, SUBSET, CSP and GLOBAL cases | Forced cells are sound across feasible assignments. Cover inconsistent, disconnected, unconstrained and globally ambiguous states. | Pending |
+| Proof verification and difficulty | Independent proof replay and altered-proof cases | Reject invalid deductions and assign the weakest established sufficient tier. Cover incomplete lower-tier searches. | Pending |
+| Hint regions and player state | Visible snapshots, independent proof checks and non-mutation assertions | Highlight all and only the supported reasoning regions. Cover wrong flags, no deduction, disconnected regions and stale highlights. | Pending |
+| Failure and cancellation | Limit fixtures and interrupted sessions | Keep the board ready for retry on generation failure. Discard stale results and stop work on cancellation. | Pending |
+| GUI and controls | Scripted paths and human play on native and web builds | Check input focus, keyboard navigation, scaling, layout and responsive updates on representative boards. | Pending |
+| Performance and exports | Repeatable generation and frame-response measurements, clean-machine and browser runs | Check difficult boards and repeated games. Verify offline Windows launch, browser compatibility and actual export dependencies and notices. | Pending |
+
+### Delivery phases
+
+1. **Export feasibility.** Create a minimal Godot project, verify Windows and web exports, inspect actual dependencies and license notices, and confirm a repeatable distribution path before substantial migration.
+2. **Core logic migration.** Migrate engine, solver, generator, difficulty and proof checker. Establish independent functional coverage and shared fixtures.
+3. **Game interface and features.** Implement the Godot GUI, essential controls and solver-region hint. Prepare an early playable web build.
+4. **Validation and release.** Verify gameplay, proof correctness, performance and responsiveness. Complete human acceptance, export both targets and publish the verified artifacts.
+
+Work in large phase-sized batches. Migration validation tracks functional coverage and fault detection.
 
 ## Engineering and Phase Completion
 

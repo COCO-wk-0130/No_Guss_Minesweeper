@@ -2,11 +2,13 @@
 
 import tkinter as tk
 from dataclasses import replace
-from tkinter import font, ttk
+from pathlib import Path
+from tkinter import font, messagebox, ttk
 
 from ..difficulty import Difficulty
 from ..hint_presentation import HintLevel
 from ..hints import HintOptions
+from ..version import APP_NAME, VERSION
 from .board_view import BoardView
 from .session import AppState, GameSession, Worker
 from .settings import Mode, Settings, difficulty_notice
@@ -42,7 +44,11 @@ class Application:
         self._stats_visible = False
         self._rendered_hint = None
         self._hint_controls = None
-        root.title("No-Guess Minesweeper")
+        root.title(APP_NAME)
+        if root.tk.call("tk", "windowingsystem") == "win32":
+            icon = Path(__file__).with_name("app.ico")
+            if icon.is_file():
+                root.iconbitmap(default=str(icon))
         screen_w, screen_h = root.winfo_screenwidth(), root.winfo_screenheight()
         width = min(self._px(900), max(1, screen_w - self._px(48)))
         height = min(self._px(696), max(1, screen_h - self._px(80)))
@@ -70,7 +76,8 @@ class Application:
 
         heading = ttk.Frame(shell)
         heading.grid(row=0, column=0, sticky="ew", pady=(0, self._px(12)))
-        ttk.Label(heading, text="No-Guess Minesweeper", font=self._title_font).pack(side="left")
+        ttk.Label(heading, text=APP_NAME, font=self._title_font).pack(side="left")
+        ttk.Button(heading, text="About", command=self._about).pack(side="right", padx=(self._px(8), 0))
         ttk.Label(heading, textvariable=self._badge, style="Badge.TLabel").pack(side="right")
 
         toolbar = ttk.Frame(shell)
@@ -142,6 +149,11 @@ class Application:
 
     def _px(self, value: int) -> int:
         return max(1, round(value * self._scale))
+
+    def _about(self) -> None:
+        messagebox.showinfo(APP_NAME, f"Version {VERSION}\n\n"
+                            "Verified and traditional Minesweeper with explainable hints.\n"
+                            "See the README for controls and release information.", parent=self.root)
 
     def _resize_labels(self, event: tk.Event) -> None:
         self.notice_label.configure(wraplength=max(140, event.width - self._px(42)))

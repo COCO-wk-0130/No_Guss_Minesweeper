@@ -1,0 +1,28 @@
+# Changelog
+
+## 1.0.0 — Python source release
+
+- Publish the MIT-licensed Python desktop and terminal reference implementation.
+- Add an application icon and About dialog to the source desktop.
+- Refresh generation notices for Large Easy and Small Hard and add release screenshots and acceptance checks.
+- Defer Windows executable distribution while Microsoft runtime redistribution requirements remain unresolved.
+- Record the future Godot and GDScript migration, including a solver-region hint design and independent cross-language validation.
+
+## 0.9.0
+
+- Add independent layout enumeration and flood-fill checks, deterministic proof replay, and large generation and hint audits.
+- Cache immutable geometry and capture visible solver snapshots in bulk.
+- Skip stronger solver capabilities when exact-tier rejection can already be established. Retain full diagnostics for detailed classification.
+- Batch verified hint prerequisites, report flag-audit limits, and reduce existing-flag-only answers.
+- Poll Tk workers adaptively and reuse Canvas items to speed board redraw.
+- Validate Windows source behavior on Python 3.10.21, 3.13.15, and 3.15.0.
+- Keep clustered placement experimental and API-only. Keep the desktop thread worker.
+
+## 0.7.0 and earlier
+
+- Build the immutable seeded board engine, first-click protection, flags, chord reveal, flood fill, and terminal play.
+- Implement BASIC deductions, SUBSET logic, component CSP search, and GLOBAL mine-count reasoning.
+- Generate verified boards through independent winning-trace replay and distinguish proven ambiguity from incomplete search.
+- Add exact logical difficulty evaluation and preset and custom boards.
+- Add the desktop interface with two themes, keyboard controls, timer, restart, verified and Traditional modes, and cooperative cancellation.
+- Add three-level explainable hints, proved incorrect-flag feedback, and independent hint verification.

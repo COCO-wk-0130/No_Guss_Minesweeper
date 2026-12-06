@@ -64,10 +64,14 @@ class Settings:
 
 
 def difficulty_notice(settings: Settings) -> str:
-    if settings.mode is not Mode.NO_GUESS or settings.config != BoardPreset.LARGE.config:
+    if settings.mode is not Mode.NO_GUESS:
+        return ""
+    if settings.config == BoardPreset.SMALL.config and settings.difficulty is Difficulty.HARD:
+        return "Small Hard can reach the attempt limit. Retry or choose Any for a quicker verified start."
+    if settings.config != BoardPreset.LARGE.config:
         return ""
     if settings.difficulty is Difficulty.EASY:
-        return "Large Easy is rare. The Phase 5 benchmark timed out on all eight requests."
+        return "Large Easy is rare with uniform placement. Choose Any for a quicker verified start."
     if settings.difficulty in (Difficulty.NORMAL, Difficulty.EXPERT):
         return "This combination may exhaust the generation budget."
     if settings.difficulty is Difficulty.HARD:

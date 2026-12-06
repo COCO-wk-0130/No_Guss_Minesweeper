@@ -1,14 +1,14 @@
 # No-Guess Minesweeper
 
-No-Guess Minesweeper provides a desktop game, terminal game, and Python API for boards that can be completed by deduction. Verified no-guess play is the default in both interfaces.
+No-Guess Minesweeper is a desktop and terminal game for players who want to solve Minesweeper by deduction. Every successfully generated verified board has a complete independently checked logical solution from its specified starting state. You can complete it without guessing by using correct deductions.
+
+Incorrect moves or flags can still cause a loss. Generation can exhaust its attempt or time budget. A failed request leaves the board ready to retry and never substitutes an unverified layout. Traditional mode uses random placement and may require guessing.
+
+![Small verified board in the light theme with the final hint level visible](reports/screenshots/phase_09_hint_answer.png)
+
+**Version 1.0.0 is a Python source release.** The standalone Windows executable was deferred because the Microsoft runtime redistribution requirements remain unresolved. The Python implementation will serve as the reference for a future Godot and GDScript version targeting Windows and the web. [Run from source](#run-from-source) · [Godot roadmap](ROADMAP.md#future-godot-migration)
 
 ## Play on the desktop
-
-Use Python 3.10 or later with Tkinter. From the project root, launch the desktop game with:
-
-```sh
-python -m minesweeper.desktop
-```
 
 - **Reveal** with a left-click. Right-click to flag or unflag. Left-click or middle-click an open clue to reveal its covered neighbors when the adjacent flag count matches. Incorrect flags may cause a loss.
 - **Keyboard** Tab to the board, move with the arrow keys, and press Enter or Space to reveal or chord. Press `F` to toggle a flag.
@@ -31,6 +31,20 @@ Select **Dismiss Hint** or press Escape to close the panel. Reveals, flag change
 Traditional mode can reach a position with no guaranteed move. The hint panel distinguishes that result from a search or verification that reaches its limit. Optional statistics show requests, verified hints, levels viewed, techniques, and local computation time for the current game. [Phase 7 report](reports/PHASE_07_REPORT.md)
 
 When a flag can be proved correct, Hint checks whether that fact helps identify a new action. An answer that only confirms existing flags says so, and a proved safe flag is marked for you to remove. If the separate flag consistency check runs out of work, the panel reports it as unresolved. [Phase 8D report](reports/PHASE_08D_GUI_OPTIMIZATION_REPORT.md)
+
+See a [Large verified board in Dark](reports/screenshots/phase_09_large_verified_dark.png), the [difficulty selector](reports/screenshots/phase_09_difficulty_selection.png), and the [Highlight](reports/screenshots/phase_09_hint_highlight.png) and [Explain](reports/screenshots/phase_09_hint_explain.png) levels. These are captures of the running application.
+
+## Run from source
+
+Install Python 3.10 or later with Tkinter for the desktop. The game uses the Python standard library. Clone the tagged source or extract the source archive from GitHub.
+
+```sh
+git clone --branch v1.0.0 https://github.com/COCO-wk-0130/No_Guss_Minesweeper.git
+cd No_Guss_Minesweeper
+python -m minesweeper.desktop
+```
+
+If Tk fails to initialize, run `python -m tkinter` to check your interpreter's Tcl/Tk installation. Use `python3` in these commands if that is how your system names Python. The terminal game runs without Tkinter.
 
 ## Play in the terminal
 
@@ -100,11 +114,11 @@ Exact requests stop when the requested capability conclusively stalls below GLOB
 
 Uniform placement is the default. For an opt-in EASY experiment, pass `placement_strategy=PlacementStrategy.CLUSTERED_V1` in `GenerationOptions`, using `PlacementStrategy` from `minesweeper.candidate_placement`. In the Large-board holdout it often opened almost all safe cells immediately. The accepted board's `placement_strategy`, `candidate_seed`, configuration, and starting coordinate reproduce its layout through `construct_candidate`. [Phase 8C report](reports/PHASE_08C_GENERATION_OPTIMIZATION_REPORT.md)
 
-## Release candidate validation
+## Validation and known limitations
 
-Windows 11 runtime checks passed on Python 3.10.21, 3.13.15, and 3.15.0. Each run covered the complete automated suite, the terminal launcher, and the mapped Tk desktop. Human desktop acceptance and other operating system checks are pending. [Phase 8E validation](reports/PHASE_08E_VALIDATION_REPORT.md)
+The source release was checked on Windows 11 with Python 3.13.15 and mapped Tk windows. Earlier Windows source validation also covered Python 3.10.21 and 3.15.0. The desktop remains unverified here on other operating systems. [Source release validation](reports/PHASE_09_SOURCE_REPORT.md) · [Phase 8E validation](reports/PHASE_08E_VALIDATION_REPORT.md)
 
-The default five-second, 100-attempt budget completed all 900 ANY holdout requests. Exact difficulty can be harder to generate within that budget. Large EASY accepted 4 of 60 requests, Large EXPERT accepted 45 of 60, and Small HARD accepted 55 of 60. Use ANY for more reliable starts or retry the exact tier with a new candidate sequence. Logical difficulty describes the reasoning required by the solver. Human difficulty ratings remain unvalidated. [Consolidated Phase 8 results](reports/PHASE_08_REPORT.md)
+The default five-second, 100-attempt budget completed all 900 ANY holdout requests. Large EASY accepted 4 of 60 requests, Large EXPERT accepted 45 of 60, and Small HARD accepted 55 of 60. These are sample results. Custom boards can behave differently. Choose ANY for a more reliable verified start or retry the exact tier. Long generation can delay UI callbacks, and some advanced hints have long explanations. Logical difficulty describes the minimum sufficient supported solver capability. Human difficulty ratings remain unvalidated. [Consolidated Phase 8 results](reports/PHASE_08_REPORT.md)
 
 ## Run the tests
 
@@ -138,3 +152,5 @@ python3 -m venv .venv
 - [`tests/`](tests/) contains engine, CLI, and desktop tests. Tk window tests skip if a graphical environment is unavailable.
 
 The [roadmap](ROADMAP.md) covers the logical solver, verified board generation, and desktop interface. The [Phase 1 report](reports/PHASE_01_REPORT.md) records implementation decisions and test results.
+
+Project source is licensed under MIT. [License](LICENSE) · [Changelog](CHANGELOG.md)
